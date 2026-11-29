@@ -1,0 +1,18 @@
+{
+  "id": "iis-manager",
+  "name": "IIS App-Pools",
+  "version": "1.0.0",
+  "description": "App-Pools und Sites im IIS verwalten: Status, Starten/Stoppen/Recyceln, Worker-Prozesse, Einstellungen grafisch oder direkt als XML.",
+  "author": "Copit",
+  "homepage": "https://github.com/Copit-Code/Copit/tree/main/plugins/iis-manager",
+  "icon": "refresh",
+  "ui": "wwwroot/index.html",
+  "minCopit": "0.7.0",
+  "service": {
+    "name": "copit-iis-manager",
+    "description": "Steuert den IIS über Microsoft.Web.Administration (App-Pools, Sites, Worker-Prozesse). Läuft als Windows-Dienst mit Administratorrechten.",
+    "defaultPort": 7482,
+    "platforms": ["windows"],
+    "install": "Dienst-ZIP auf dem IIS-Server entpacken, als Administrator `copit-iis-manager install` ausführen, angezeigte Adresse und Token in Copit eintragen."
+  }
+}

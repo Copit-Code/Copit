@@ -1,0 +1,79 @@
+name: Plugin-Release
+
+# Ein Tag "plugin-<id>-v<version>" (z. B. plugin-nginx-manager-v1.0.0) baut
+#  - das Plugin-ZIP für Copit (plugin.json, DLLs, wwwroot) → <id>-<version>.zip
+#  - den Server-Dienst je Plattform (eigenständig, eine Datei) → copit-<id>-<version>-win-x64.zip / -linux-x64.tar.gz
+# und veröffentlicht alles als GitHub-Release (nicht als „latest“, damit der Copit-Updater es nicht für ein App-Update hält).
+on:
+  push:
+    tags: ["plugin-*-v*"]
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "Plugin-ID (Ordner unter plugins/)"
+        required: true
+      version:
+        description: "Version, z. B. 1.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Plugin und Version bestimmen
+        id: v
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            T="${{ github.ref_name }}"; T="${T#plugin-}"; ID="${T%-v*}"; VER="${T##*-v}"
+          else
+            ID="${{ inputs.plugin }}"; VER="${{ inputs.version }}"
+          fi
+          test -f "plugins/$ID/client/plugin.json" || { echo "plugins/$ID/client/plugin.json fehlt"; exit 1; }
+          NAME=$(jq -r .name "plugins/$ID/client/plugin.json")
+          echo "id=$ID" >> "$GITHUB_OUTPUT"; echo "version=$VER" >> "$GITHUB_OUTPUT"; echo "name=$NAME" >> "$GITHUB_OUTPUT"
+      - name: Tests
+        run: dotnet test tests/Copit.Plugins.Tests/Copit.Plugins.Tests.csproj
+      - name: Plugin-ZIP bauen
+        run: |
+          ID=${{ steps.v.outputs.id }}; VER=${{ steps.v.outputs.version }}
+          STAGE="stage/$ID"; mkdir -p "$STAGE" dist
+          if ls plugins/$ID/client/*.csproj >/dev/null 2>&1; then
+            dotnet build plugins/$ID/client -c Release -p:Version=$VER -o "out/client"
+            cp -r out/client/. "$STAGE/"
+            rm -f "$STAGE"/*.pdb "$STAGE"/Copit.Plugins.Abstractions.dll
+          else
+            cp -r plugins/$ID/client/. "$STAGE/"
+          fi
+          jq --arg v "$VER" '.version = $v' plugins/$ID/client/plugin.json > "$STAGE/plugin.json"
+          (cd stage && zip -qr "../dist/$ID-$VER.zip" "$ID")
+      - name: Dienst bauen
+        run: |
+          ID=${{ steps.v.outputs.id }}; VER=${{ steps.v.outputs.version }}
+          ls plugins/$ID/service/*.csproj >/dev/null 2>&1 || { echo "kein Dienst"; exit 0; }
+          for P in $(jq -r '.service.platforms[]?' plugins/$ID/client/plugin.json); do
+            case $P in windows) RID=win-x64;; linux) RID=linux-x64;; *) continue;; esac
+            OUT="svc/$RID/copit-$ID"
+            dotnet publish plugins/$ID/service -c Release -r $RID --self-contained true -p:PublishSingleFile=true -p:Version=$VER -o "$OUT"
+            rm -f "$OUT"/*.pdb
+            if [ "$RID" = "win-x64" ]; then (cd "svc/$RID" && zip -qr "../../dist/copit-$ID-$VER-$RID.zip" "copit-$ID");
+            else (cd "svc/$RID" && tar czf "../../dist/copit-$ID-$VER-$RID.tar.gz" "copit-$ID"); fi
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: plugin-${{ steps.v.outputs.id }}-v${{ steps.v.outputs.version }}
+          name: Plugin ${{ steps.v.outputs.name }} ${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          files: dist/*
+          body: |
+            Copit-Plugin **${{ steps.v.outputs.name }}** ${{ steps.v.outputs.version }}.
+
+            - In Copit: **Plugins → Marktplatz → Installieren** – oder `${{ steps.v.outputs.id }}-${{ steps.v.outputs.version }}.zip` über „Aus ZIP…“ installieren.
+            - Dienst (falls vorhanden): passendes Archiv auf dem Server entpacken, als Administrator/root `copit-${{ steps.v.outputs.id }} install` ausführen, Adresse und Token in Copit eintragen.

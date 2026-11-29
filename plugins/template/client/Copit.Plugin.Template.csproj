@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Außerhalb des Copit-Repos: statt des Imports eine Referenz auf Copit.Plugins.Abstractions.dll
+       mit <Private>false</Private> setzen und plugin.json + wwwroot mit CopyToOutputDirectory kopieren. -->
+  <PropertyGroup>
+    <AssemblyName>Copit.Plugin.Template</AssemblyName>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <Import Project="..\..\Plugin.Client.targets" />
+</Project>

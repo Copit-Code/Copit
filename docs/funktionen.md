@@ -9,6 +9,7 @@
 - [Zeitbuchung](#zeitbuchung)
 - [Projekte](#projekte)
 - [Automationen](#automationen)
+- [Plugins](#plugins)
 - [Obsidian](#obsidian)
 - [Doku](#doku)
 - [Customize und Einstellungen](#customize-und-einstellungen)
@@ -135,6 +136,13 @@ Mitgelieferte Rezepte, zum Teil ausgeschaltet:
 - Pipeline rot → Fix-Agent
 - Feierabend-Check
 - Ticket „In Arbeit“ → Plan-Agent
+
+## Plugins
+
+Seite **Plugins** (unten in der Navigation): native Plugins mit eigenem Menüpunkt installieren – aus dem Marktplatz (GitHub), aus einer ZIP-Datei oder einem Ordner.
+- Plugins können einen **eigenen Server-Dienst** mitbringen; auf der Plugin-Seite trägst du Adresse und Token ein, Copit merkt sich das Zertifikat (Pinning).
+- Mitgeliefert: **ASP.NET Configurator** (appsettings auf Servern grafisch oder als Code), **IIS App-Pools** (Status, Start/Stop/Recyceln, Einstellungen), **nginx** (Sites, Block-Editor, Test und Reload mit Zurückrollen).
+- Eigene Plugins bauen: [plugins.md](plugins.md).
 
 ## Obsidian
 

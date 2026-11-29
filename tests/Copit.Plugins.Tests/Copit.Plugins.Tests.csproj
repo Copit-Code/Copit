@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- plugin.json/wwwroot mehrerer Plugins landen nicht im Testordner; Tests nutzen die Ausgabeordner der Plugins -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Copit.Core\Copit.Core.csproj" />
+    <ProjectReference Include="..\..\src\Copit.Plugins.ServiceKit\Copit.Plugins.ServiceKit.csproj" />
+    <ProjectReference Include="..\..\plugins\aspnet-configurator\client\Copit.Plugin.AspNetConfigurator.csproj" />
+    <ProjectReference Include="..\..\plugins\aspnet-configurator\service\Copit.Service.AspNetConfigurator.csproj" />
+    <ProjectReference Include="..\..\plugins\nginx-manager\client\Copit.Plugin.NginxManager.csproj" />
+    <ProjectReference Include="..\..\plugins\nginx-manager\service\Copit.Service.NginxManager.csproj" />
+    <ProjectReference Include="..\..\plugins\iis-manager\service\Copit.Service.IisManager.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

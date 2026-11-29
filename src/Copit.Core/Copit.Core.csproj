@@ -12,5 +12,10 @@
     <InternalsVisibleTo Include="Copit.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Copit.Plugins.Abstractions\Copit.Plugins.Abstractions.csproj" />
+    <EmbeddedResource Include="Plugins\Web\*" LogicalName="Copit.Plugins.Web.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
 

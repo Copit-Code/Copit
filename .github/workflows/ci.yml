@@ -31,3 +31,4 @@ jobs:
         with:
           dotnet-version: 9.0.x
       - run: dotnet test tests/Copit.Core.Tests/Copit.Core.Tests.csproj
+      - run: dotnet test tests/Copit.Plugins.Tests/Copit.Plugins.Tests.csproj

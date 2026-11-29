@@ -34,6 +34,7 @@ public static class Routes
     public const string Changes = "changes";
     public const string Knowledge = "knowledge";
     public const string Obsidian = "obsidian";
+    public const string Plugins = "plugins";
 }
 
 /// <summary>Einfache View-Navigation innerhalb des Hauptfensters (Views bleiben im Speicher → Zustand bleibt erhalten).</summary>

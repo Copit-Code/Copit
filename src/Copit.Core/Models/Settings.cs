@@ -25,7 +25,22 @@ public class AppSettings
     public TimeSettings Time { get; set; } = new();
     public UpdateSettings Update { get; set; } = new();
     public ObsidianSettings Obsidian { get; set; } = new();
+    public PluginSettings Plugins { get; set; } = new();
     public bool OnboardingDone { get; set; }
+}
+
+/// <summary>Native Plugins (DLL + Oberfläche) und Marktplatz.</summary>
+public class PluginSettings
+{
+    /// <summary>Index des Marktplatzes (JSON). Standard: plugins/index.json im Copit-Repo.</summary>
+    public string IndexUrl { get; set; } = PluginDefaults.IndexUrl;
+    /// <summary>Deaktivierte Plugins (werden nicht geladen).</summary>
+    public List<string> Disabled { get; set; } = [];
+}
+
+public static class PluginDefaults
+{
+    public const string IndexUrl = "https://raw.githubusercontent.com/Copit-Code/Copit/main/plugins/index.json";
 }
 
 /// <summary>Projekt-Dokumentation in einen Obsidian-Vault.</summary>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Öffentliche Schnittstelle für Copit-Plugins. Absichtlich ohne MAUI-Abhängigkeit:
+       Plugins sind normale .NET-Klassenbibliotheken, ihre Oberfläche ist HTML/JS (wwwroot). -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Copit.Plugins</RootNamespace>
+    <Version>1.0.0</Version>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>Schnittstelle für Copit-Plugins (Manifest, Plugin, Host).</Description>
+  </PropertyGroup>
+
+</Project>

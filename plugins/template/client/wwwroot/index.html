@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Mein Plugin</title>
+  <link rel="stylesheet" href="/copit/ui.css">
+</head>
+<body>
+  <div class="caption">Plugin</div>
+  <h1>Mein Plugin</h1>
+  <div id="servers" class="card"></div>
+  <div class="card stack" style="margin-top:14px">
+    <div class="row"><input id="name" value="Copit"><button class="primary" id="hello">DLL aufrufen</button><button id="time">Dienst aufrufen</button></div>
+    <pre class="out" id="out"></pre>
+  </div>
+<script src="/copit/sdk.js"></script>
+<script>
+let server = null;
+copit.ui.serverBar(document.getElementById('servers'), id => server = id, { port: 7490 });
+const out = v => document.getElementById('out').textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+document.getElementById('hello').onclick = async () => { try { out(await copit.invoke('hello', { name: document.getElementById('name').value })); } catch (e) { copit.ui.error(e); } };
+document.getElementById('time').onclick = async () => {
+  if (!server) return copit.ui.toast('Erst einen Server hinzufügen.', 'err');
+  try { out(await copit.host.call(server, 'GET', 'time')); } catch (e) { copit.ui.error(e); }
+};
+</script>
+</body>
+</html>

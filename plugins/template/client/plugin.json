@@ -1,0 +1,18 @@
+{
+  "id": "mein-plugin",
+  "name": "Mein Plugin",
+  "version": "0.1.0",
+  "description": "Vorlage: eigene Seite in Copit mit DLL-Logik und eigenem Server-Dienst.",
+  "author": "Ich",
+  "icon": "package",
+  "assembly": "Copit.Plugin.Template.dll",
+  "ui": "wwwroot/index.html",
+  "minCopit": "0.7.0",
+  "service": {
+    "name": "copit-mein-plugin",
+    "description": "Beispiel-Dienst mit einem Endpunkt.",
+    "defaultPort": 7490,
+    "platforms": ["windows", "linux"],
+    "install": "Dienst bauen (dotnet publish), auf dem Server `copit-mein-plugin install` ausführen, Adresse und Token in Copit eintragen."
+  }
+}
