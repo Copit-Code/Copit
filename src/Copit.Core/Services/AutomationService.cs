@@ -184,6 +184,7 @@ public class AutomationService(DataService data, ConnectionHub hub, TimeBookingS
     public async Task DispatchAsync(AutomationEvent e)
     {
         if (_depth > 3) return; // Endlosschleifen verhindern
+        if (_depth == 0) try { Dispatched?.Invoke(e); } catch { /* Beobachter dürfen Automationen nicht stören */ }
         var vars = AgentVars(e.Agent);
         foreach (var (k, v) in e.Vars) vars[k] = v;
         if (e.Agent != null && Agents?.RepoOf(e.Agent) is { } r && !vars.ContainsKey("project")) vars["project"] = ActivityService.ProjectName(r);
@@ -377,7 +378,13 @@ public class AutomationService(DataService data, ConnectionHub hub, TimeBookingS
 
     public void Stop() { _cts?.Cancel(); _cts = null; }
 
-    private bool Wants(string t) => All.Any(a => a.Enabled && a.Trigger == t);
+    private bool Wants(string t) => All.Any(a => a.Enabled && a.Trigger == t) || AlsoWants?.Invoke(t) == true;
+
+    /// <summary>Weitere Interessenten an Ereignissen (z. B. Obsidian nach Push) – sorgt dafür, dass Git/Jira überwacht wird.</summary>
+    public Func<string, bool>? AlsoWants { get; set; }
+
+    /// <summary>Jedes Ereignis (Agent fertig, Push …), unabhängig von Automationen.</summary>
+    public event Action<AutomationEvent>? Dispatched;
 
     private async Task LoopAsync(CancellationToken ct)
     {

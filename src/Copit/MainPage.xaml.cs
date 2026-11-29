@@ -27,6 +27,7 @@ public partial class MainPage : ContentPage
         (Routes.Projects, "folder", "Projekte", false),
         (Routes.Automations, "flow", "Automationen", false),
         (Routes.Docs, "book", "Doku", false),
+        (Routes.Obsidian, "link", "Obsidian", false),
         (Routes.Tools, "grid", "Tools", false),
         (Routes.Extensions, "package", "Extensions", true),
         (Routes.Customize, "lock", "Customize", true),
@@ -55,6 +56,29 @@ public partial class MainPage : ContentPage
         nav.Navigated += Show;
         toasts.Shown += ShowToast;
         automations.Notified += n => toasts.Show(n.Title, n.Message, n.Level, n.Action, n.ActionArg);
+
+        // Obsidian: Ticket-Umsetzung nach Agent-Ende, Projekt nach Push (Einstellungen auf der Seite „Obsidian“)
+        var obsidian = sp.GetRequiredService<Copit.Core.Obsidian.ObsidianService>();
+        automations.AlsoWants = t => t == "git.push" && obsidian.Settings.OnPush;
+        automations.Dispatched += e => _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (e.Type is "agent.finished" or "agent.failed" && e.Agent != null && obsidian.Settings.OnAgentFinished)
+                    await obsidian.DocumentAgentAsync(e.Agent);
+                else if (e.Type == "git.push" && obsidian.Settings.OnPush && e.Vars.GetValueOrDefault("repo") is { Length: > 0 } repo)
+                {
+                    var p = data.Projects.Value.Projects.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.SourceFolder) &&
+                        string.Equals(Path.GetFullPath(x.SourceFolder).TrimEnd('\\', '/'), Path.GetFullPath(repo).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase));
+                    if (p != null)
+                    {
+                        var r = await obsidian.DocumentProjectAsync(p);
+                        toasts.Show("Obsidian aktualisiert", $"{p.Name}: {r.Created} neu, {r.Updated} aktualisiert", NoticeLevel.Info);
+                    }
+                }
+            }
+            catch (Exception ex) { toasts.Show("Obsidian-Dokumentation fehlgeschlagen", ex.Message, NoticeLevel.Warning); }
+        });
 
         Loaded += async (_, _) =>
         {
@@ -191,6 +215,7 @@ public partial class MainPage : ContentPage
             Routes.Extensions => _sp.GetRequiredService<ExtensionsView>(),
             Routes.Changes => _sp.GetRequiredService<ChangesView>(),
             Routes.Knowledge => _sp.GetRequiredService<KnowledgeView>(),
+            Routes.Obsidian => _sp.GetRequiredService<ObsidianView>(),
             _ => _sp.GetRequiredService<SettingsView>(),
         };
         v.IsVisible = false;

@@ -24,7 +24,25 @@ public class AppSettings
     public AiSettings Ai { get; set; } = new();
     public TimeSettings Time { get; set; } = new();
     public UpdateSettings Update { get; set; } = new();
+    public ObsidianSettings Obsidian { get; set; } = new();
     public bool OnboardingDone { get; set; }
+}
+
+/// <summary>Projekt-Dokumentation in einen Obsidian-Vault.</summary>
+public class ObsidianSettings
+{
+    /// <summary>Vault-Ordner (leer = zuletzt geöffneter Vault der Obsidian-App).</summary>
+    public string Vault { get; set; } = "";
+    /// <summary>Unterordner im Vault.</summary>
+    public string Folder { get; set; } = "Copit";
+    /// <summary>Wenn ein Agent fertig ist: Ticket-Umsetzung und Agent-Notiz schreiben.</summary>
+    public bool OnAgentFinished { get; set; }
+    /// <summary>Nach einem Push: Projekt neu dokumentieren.</summary>
+    public bool OnPush { get; set; }
+    /// <summary>Wie weit die Git-Historie zurück ausgewertet wird (Tage).</summary>
+    public int HistoryDays { get; set; } = 180;
+    /// <summary>Zuletzt dokumentiert (Projekt-ID → Zeitpunkt).</summary>
+    public Dictionary<string, DateTime> LastRun { get; set; } = [];
 }
 
 public class UpdateSettings

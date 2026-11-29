@@ -40,9 +40,10 @@ Copit macht aus den KI-CLIs von **Claude Code** und **GitHub Copilot** ein Cockp
 | **Zeitbuchung** | KI-Vorschläge aus Agent-Läufen, Commits und GitLab-Aktivität; Rückfragen mit Gedächtnis, Tempo-Accounts, Tasks im Epic – oder intern ohne Jira. |
 | **Projekte** | Jira-Epic + Quellordner + GitLab, in Ordnern gruppiert; Tickets, Branch und Pipeline auf einen Blick. |
 | **Automationen** | WENN/DANN-Regeln: Agent fertig → Jira-Kommentar, Pipeline rot → Fix-Agent, Feierabend → Stunden prüfen, mit Testlauf. |
+| **Obsidian** | Ganzes Projekt als verlinkten Wissensgraphen in Obsidian: Tickets mit Umsetzung, Architektur mit allen Zugriffen auf Services und externe Systeme, Probleme, Linkprüfung – eigene Seite in der Navigation. |
 | **Doku** | Vernetzte Projektdoku unter `/docs` im Repo: Architektur, Verlauf (Tickets ↔ Commits ↔ MRs ↔ Sessions), Projektwissen. |
 | **Customize** | Permission-Regeln mit Git-Matrix, Skript-Bibliothek zum Token-Sparen, Integrationen und Auto-Update. |
-| **Extensions** | Agent-Vorlagen, Aktionen, Rezepte, Regeln und eigene Tools aus GitHub – z. B. [Obsidian](extensions/copit-obsidian) und [MCP-Auswertung](extensions/copit-mcp). |
+| **Extensions** | Agent-Vorlagen, Aktionen, Rezepte, Regeln und eigene Tools aus GitHub – z. B. [MCP-Auswertung](extensions/copit-mcp). |
 
 ## Installation
 
@@ -59,7 +60,6 @@ Voraussetzung für Agents ist mindestens eine der CLIs: [Claude Code](https://do
 ## Extensions
 
 ```
-Copit-Code/Copit/extensions/copit-obsidian   Wissensgraph im Obsidian-Vault
 Copit-Code/Copit/extensions/copit-mcp        MCP-Server wählen und Auswertungen prompten
 Copit-Code/Copit/extensions/copit-dotnet     Vorlagen und dotnet test für .NET-Projekte
 ```
