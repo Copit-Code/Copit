@@ -207,15 +207,53 @@ public sealed class PluginManager
         var tmp = Path.Combine(Path.GetTempPath(), "copit-plugin-" + Guid.NewGuid().ToString("N") + ".zip");
         try
         {
-            using (var resp = await http.GetAsync(url, ct))
+            // Private Repos: GitHub liefert Release-Assets über die Browser-URL nur mit Login-Cookie,
+            // mit Token nur über die API (Accept: application/octet-stream). Daher zuerst die API.
+            var download = await ResolveGitHubAssetAsync(http, url, ct) ?? url;
+            using var req = new HttpRequestMessage(HttpMethod.Get, download);
+            if (download != url) req.Headers.Accept.ParseAdd("application/octet-stream");
+            using (var resp = await http.SendAsync(req, ct))
             {
-                if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"Download fehlgeschlagen ({(int)resp.StatusCode}): {url}");
+                if (!resp.IsSuccessStatusCode)
+                    throw new HttpRequestException($"Download fehlgeschlagen ({(int)resp.StatusCode}): {url}" +
+                        (resp.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized && string.IsNullOrWhiteSpace(_settings.GetSecret(SecretKeys.GitHubToken))
+                            ? " – privates Repo? Dann unter Einstellungen einen GitHub-Token hinterlegen." : ""));
                 await using var fs = File.Create(tmp);
                 await resp.Content.CopyToAsync(fs, ct);
             }
             return InstallFromZip(tmp);
         }
         finally { try { File.Delete(tmp); } catch { } }
+    }
+
+    /// <summary>Zerlegt https://github.com/{owner}/{repo}/releases/download/{tag}/{datei}.</summary>
+    public static (string Owner, string Repo, string Tag, string File)? ParseGitHubReleaseUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || !u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)) return null;
+        var parts = u.AbsolutePath.Trim('/').Split('/');
+        if (parts.Length != 6 || parts[2] != "releases" || parts[3] != "download") return null;
+        return (parts[0], parts[1], Uri.UnescapeDataString(parts[4]), Uri.UnescapeDataString(parts[5]));
+    }
+
+    /// <summary>API-URL des Release-Assets, wenn ein GitHub-Token hinterlegt ist (sonst null → Browser-URL).</summary>
+    private async Task<string?> ResolveGitHubAssetAsync(HttpClient http, string url, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_settings.GetSecret(SecretKeys.GitHubToken))) return null;
+        if (ParseGitHubReleaseUrl(url) is not { } r) return null;
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{r.Owner}/{r.Repo}/releases/tags/{Uri.EscapeDataString(r.Tag)}");
+            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var resp = await http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+            if (!doc.RootElement.TryGetProperty("assets", out var assets)) return null;
+            foreach (var a in assets.EnumerateArray())
+                if (a.TryGetProperty("name", out var n) && n.GetString() == r.File && a.TryGetProperty("url", out var api))
+                    return api.GetString();
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { }
+        return null;
     }
 
     /// <summary>Entfernt ein Plugin (bei geladener DLL beim nächsten Start). Daten und Einstellungen bleiben.</summary>
