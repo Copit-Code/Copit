@@ -380,4 +380,14 @@ public class PluginHostTests
             Assert.StartsWith("https://github.com/", e.Download);
         }
     }
+
+    [Fact]
+    public void ParsesGitHubReleaseUrls()
+    {
+        var r = PluginManager.ParseGitHubReleaseUrl("https://github.com/Copit-Code/Copit/releases/download/plugin-nginx-manager-v1.0.0/nginx-manager-1.0.0.zip");
+        Assert.Equal(("Copit-Code", "Copit", "plugin-nginx-manager-v1.0.0", "nginx-manager-1.0.0.zip"), r);
+        Assert.Null(PluginManager.ParseGitHubReleaseUrl("https://example.com/Copit-Code/Copit/releases/download/t/x.zip"));
+        Assert.Null(PluginManager.ParseGitHubReleaseUrl("https://github.com/Copit-Code/Copit/archive/main.zip"));
+        Assert.Null(PluginManager.ParseGitHubReleaseUrl("C:\\plugins\\x.zip"));
+    }
 }

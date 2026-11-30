@@ -23,7 +23,7 @@ Copit (Windows)                                   Zielserver
 ## Plugins installieren
 
 In Copit unter **Plugins** gibt es drei Wege:
-- **Marktplatz:** „Installieren“ lädt das Plugin von GitHub und installiert es.
+- **Marktplatz:** „Installieren“ lädt das Plugin von GitHub und installiert es. Liegt der Index oder das Plugin in einem privaten Repo, braucht Copit den GitHub-Token aus den Einstellungen (derselbe wie für Updates).
 - **Aus ZIP…** oder **Aus Ordner…:** installiert ein Plugin, das du schon auf der Platte hast.
 - **Von Hand:** Den Plugin-Ordner (mit `plugin.json`) nach `%LOCALAPPDATA%\Copit\plugins\<id>\` legen und Copit neu starten.
 
