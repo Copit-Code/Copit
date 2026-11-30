@@ -110,7 +110,7 @@ public class PluginsView : ContentView, IActivatable
                 {
                     service.Add(Wrap($"Dienst „{e.Service.Name}“ ({string.Join(", ", e.Service.Platforms)}): {e.Service.Description}", 11.5, "Muted"));
                     var links = HStack(8);
-                    foreach (var (platform, url) in e.Service.Downloads) links.Add(Ghost($"Dienst für {platform} laden", () => _ = Dialogs.OpenUrl(url)));
+                    foreach (var (platform, link) in e.Service.Downloads) links.Add(Ghost($"Dienst für {platform} laden", () => _ = Dialogs.OpenUrl(link)));
                     if (links.Children.Count > 0) service.Add(links);
                 }
                 body.Add(Box(Row(
