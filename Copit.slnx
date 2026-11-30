@@ -2,8 +2,20 @@
   <Folder Name="/src/">
     <Project Path="src/Copit.Core/Copit.Core.csproj" />
     <Project Path="src/Copit/Copit.csproj" />
+    <Project Path="src/Copit.Plugins.Abstractions/Copit.Plugins.Abstractions.csproj" />
+    <Project Path="src/Copit.Plugins.ServiceKit/Copit.Plugins.ServiceKit.csproj" />
+  </Folder>
+  <Folder Name="/plugins/">
+    <Project Path="plugins/aspnet-configurator/client/Copit.Plugin.AspNetConfigurator.csproj" />
+    <Project Path="plugins/aspnet-configurator/service/Copit.Service.AspNetConfigurator.csproj" />
+    <Project Path="plugins/iis-manager/service/Copit.Service.IisManager.csproj" />
+    <Project Path="plugins/nginx-manager/client/Copit.Plugin.NginxManager.csproj" />
+    <Project Path="plugins/nginx-manager/service/Copit.Service.NginxManager.csproj" />
+    <Project Path="plugins/template/client/Copit.Plugin.Template.csproj" />
+    <Project Path="plugins/template/service/Copit.Service.Template.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Copit.Core.Tests/Copit.Core.Tests.csproj" />
+    <Project Path="tests/Copit.Plugins.Tests/Copit.Plugins.Tests.csproj" />
   </Folder>
 </Solution>

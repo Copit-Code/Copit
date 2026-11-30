@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>IIS App-Pools</title>
+  <link rel="stylesheet" href="/copit/ui.css">
+</head>
+<body>
+  <div class="caption">Plugin</div>
+  <h1>IIS App-Pools</h1>
+  <div class="muted" style="margin-bottom:14px">App-Pools und Sites auf deinen IIS-Servern: Status, Starten/Stoppen/Recyceln und Einstellungen – grafisch oder direkt als XML aus der applicationHost.config.</div>
+  <div id="servers" class="card"></div>
+  <div class="card" style="margin-top:14px">
+    <div id="tabs"></div>
+    <div class="row" style="margin-bottom:8px"><input id="filter" placeholder="Filter…" class="grow"><button class="chip" id="refresh">Aktualisieren</button><button class="chip" id="newPool">+ App-Pool</button><label class="row" style="flex-direction:row"><input type="checkbox" id="auto"> alle 10 s</label></div>
+    <div id="content"></div>
+  </div>
+
+<script src="/copit/sdk.js"></script>
+<script>
+const { el, toast, error, modal, confirm } = copit.ui;
+let server = null, tab = 'pools', pools = [], sites = [], timer = null;
+const call = (m, p, b) => copit.host.call(server, m, p, b);
+const stateCls = s => s === 'Started' ? 'ok' : s === 'Stopped' ? 'err' : 'warn';
+const stateDe = s => ({ Started: 'läuft', Stopped: 'gestoppt', Starting: 'startet', Stopping: 'stoppt' })[s] || s;
+
+copit.ui.serverBar(document.getElementById('servers'), id => { server = id; load(); }, { port: 7482 });
+copit.ui.tabs(document.getElementById('tabs'), [['pools', 'App-Pools'], ['sites', 'Sites']], k => { tab = k; render(); });
+document.getElementById('refresh').onclick = load;
+document.getElementById('filter').oninput = render;
+document.getElementById('newPool').onclick = newPool;
+document.getElementById('auto').onchange = e => { clearInterval(timer); if (e.target.checked) timer = setInterval(load, 10000); };
+
+async function load() {
+  const c = document.getElementById('content');
+  if (!server) { c.innerHTML = ''; c.append(el('div', { class: 'empty' }, 'Erst einen IIS-Server hinzufügen (Dienst „copit-iis-manager“).')); return; }
+  try { [pools, sites] = await Promise.all([call('GET', 'pools'), call('GET', 'sites')]); render(); }
+  catch (e) { c.innerHTML = ''; c.append(el('div', { class: 'err' }, e.message)); }
+}
+
+function render() {
+  const c = document.getElementById('content');
+  const f = document.getElementById('filter').value.toLowerCase();
+  c.innerHTML = '';
+  if (tab === 'pools') {
+    const rows = pools.filter(p => !f || p.name.toLowerCase().includes(f) || p.apps.join(' ').toLowerCase().includes(f));
+    const t = el('table', {}, el('thead', {}, el('tr', {}, ...['Name', 'Status', '.NET', 'Pipeline', 'Identität', 'Worker', 'Applikationen', ''].map(h => el('th', {}, h)))));
+    const tb = el('tbody'); t.append(tb);
+    for (const p of rows)
+      tb.append(el('tr', {},
+        el('td', {}, el('b', {}, p.name)),
+        el('td', {}, el('span', { class: 'pill ' + stateCls(p.state) }, stateDe(p.state))),
+        el('td', { class: 'mono' }, p.runtimeVersion || 'kein verwalteter Code'),
+        el('td', {}, p.pipelineMode),
+        el('td', {}, p.identityType === 'SpecificUser' ? p.userName : p.identityType),
+        el('td', { class: 'mono' }, p.workerProcesses.map(w => w.pid).join(', ') || '–'),
+        el('td', { class: 'muted', style: { fontSize: '12px' } }, p.apps.join(', ') || '–'),
+        el('td', {}, el('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '4px' } },
+          el('button', { class: 'chip', disabled: p.state === 'Started', onclick: () => action('pools', p.name, 'start') }, 'Start'),
+          el('button', { class: 'chip', disabled: p.state === 'Stopped', onclick: () => action('pools', p.name, 'stop', true) }, 'Stop'),
+          el('button', { class: 'chip', onclick: () => action('pools', p.name, 'recycle', true) }, 'Recyceln'),
+          el('button', { class: 'chip', onclick: () => editPool(p) }, 'Bearbeiten')))));
+    c.append(rows.length ? t : el('div', { class: 'empty' }, 'Keine App-Pools.'));
+  } else {
+    const rows = sites.filter(s => !f || s.name.toLowerCase().includes(f));
+    const t = el('table', {}, el('thead', {}, el('tr', {}, ...['Site', 'Status', 'Bindungen', 'Applikationen (Pool · Pfad)', ''].map(h => el('th', {}, h)))));
+    const tb = el('tbody'); t.append(tb);
+    for (const s of rows)
+      tb.append(el('tr', {},
+        el('td', {}, el('b', {}, s.name), el('div', { class: 'muted' }, 'ID ' + s.id)),
+        el('td', {}, el('span', { class: 'pill ' + stateCls(s.state) }, stateDe(s.state))),
+        el('td', { class: 'mono', style: { fontSize: '12px' } }, s.bindings.map(b => `${b.protocol} ${b.info}`).join('\n')),
+        el('td', { style: { fontSize: '12px' } }, ...s.apps.map(a => el('div', {}, el('span', { class: 'mono' }, a.path), ' · ', el('span', { class: 'text2' }, a.pool), el('div', { class: 'muted mono' }, a.physicalPath || '')))),
+        el('td', {}, el('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '4px' } },
+          el('button', { class: 'chip', disabled: s.state === 'Started', onclick: () => action('sites', s.name, 'start') }, 'Start'),
+          el('button', { class: 'chip', disabled: s.state === 'Stopped', onclick: () => action('sites', s.name, 'stop', true) }, 'Stop')))));
+    c.append(rows.length ? t : el('div', { class: 'empty' }, 'Keine Sites.'));
+  }
+}
+
+async function action(kind, name, act, ask) {
+  const label = { start: 'starten', stop: 'stoppen', recycle: 'recyceln' }[act];
+  if (ask && !(await confirm(`${name} ${label}?`, act === 'stop' ? 'Alle Applikationen darin sind danach nicht erreichbar.' : 'Laufende Anfragen werden beendet, die Applikation startet neu.', label[0].toUpperCase() + label.slice(1)))) return;
+  try {
+    const r = await call('POST', `${kind}/${encodeURIComponent(name)}/${act}`);
+    toast(`${name}: ${stateDe(r.state)}`, 'ok');
+    copit.host.notify(`IIS: ${name} ${label}`, `Status: ${stateDe(r.state)}`, 'success');
+    await load();
+  } catch (e) { error(e); }
+}
+
+async function editPool(p) {
+  const f = {
+    runtimeVersion: el('select', {}, ...[['', 'Kein verwalteter Code (ASP.NET Core)'], ['v4.0', '.NET CLR v4.0'], ['v2.0', '.NET CLR v2.0']].map(([v, l]) => el('option', { value: v, selected: v === p.runtimeVersion }, l))),
+    pipelineMode: el('select', {}, ...['Integrated', 'Classic'].map(v => el('option', { selected: v === p.pipelineMode }, v))),
+    startMode: el('select', {}, ...['OnDemand', 'AlwaysRunning'].map(v => el('option', { selected: v === p.startMode }, v))),
+    identityType: el('select', {}, ...['ApplicationPoolIdentity', 'NetworkService', 'LocalService', 'LocalSystem', 'SpecificUser'].map(v => el('option', { selected: v === p.identityType }, v))),
+    userName: el('input', { value: p.userName || '' }), password: el('input', { type: 'password', placeholder: 'unverändert' }),
+    autoStart: el('input', { type: 'checkbox', checked: p.autoStart }), enable32Bit: el('input', { type: 'checkbox', checked: p.enable32Bit }),
+    idleTimeoutMinutes: el('input', { type: 'number', value: p.idleTimeoutMinutes }), recycleMinutes: el('input', { type: 'number', value: p.recycleMinutes }),
+    queueLength: el('input', { type: 'number', value: p.queueLength }), maxProcesses: el('input', { type: 'number', value: p.maxProcesses }),
+  };
+  const form = el('div', { class: 'stack' },
+    el('div', { class: 'row' }, el('label', { class: 'grow' }, '.NET-CLR', f.runtimeVersion), el('label', { class: 'grow' }, 'Pipeline', f.pipelineMode), el('label', { class: 'grow' }, 'Startmodus', f.startMode)),
+    el('div', { class: 'row' }, el('label', { class: 'grow' }, 'Identität', f.identityType), el('label', { class: 'grow' }, 'Benutzer', f.userName), el('label', { class: 'grow' }, 'Kennwort', f.password)),
+    el('div', { class: 'row' }, el('label', { class: 'grow' }, 'Leerlauf-Timeout (min, 0 = aus)', f.idleTimeoutMinutes), el('label', { class: 'grow' }, 'Recycling alle (min, 0 = aus)', f.recycleMinutes)),
+    el('div', { class: 'row' }, el('label', { class: 'grow' }, 'Warteschlange', f.queueLength), el('label', { class: 'grow' }, 'Max. Worker-Prozesse', f.maxProcesses)),
+    el('div', { class: 'row' }, el('label', { style: { flexDirection: 'row', gap: '6px' } }, f.autoStart, 'Automatisch starten'), el('label', { style: { flexDirection: 'row', gap: '6px' } }, f.enable32Bit, '32-Bit-Anwendungen')));
+  const codeBox = el('div', { style: { display: 'none' } });
+  let editor = null, mode = 'form';
+  const body = el('div', { class: 'stack' });
+  copit.ui.tabs(body, [['form', 'Grafisch'], ['xml', 'XML (applicationHost.config)']], async k => {
+    mode = k; form.style.display = k === 'form' ? '' : 'none'; codeBox.style.display = k === 'xml' ? '' : 'none';
+    if (k === 'xml' && !editor) {
+      try { const r = await call('GET', `pools/${encodeURIComponent(p.name)}/xml`); editor = copit.ui.codeEditor(codeBox, r.xml, { validate: t => { const d = new DOMParser().parseFromString(t, 'application/xml'); return d.querySelector('parsererror') ? 'XML ungültig' : null; } }); }
+      catch (e) { codeBox.append(el('div', { class: 'err' }, e.message)); }
+    }
+  });
+  body.append(form, codeBox, el('div', { class: 'muted' }, 'Vor jeder Änderung sichert der Dienst die applicationHost.config. Änderungen an Identität oder .NET-CLR recyceln den Pool.'));
+  const r = await modal('App-Pool ' + p.name, body, [['Löschen', 'delete', 'danger'], ['Abbrechen', null], ['Speichern', true, 'primary']]);
+  try {
+    if (r === 'delete') {
+      if (await confirm(`App-Pool ${p.name} löschen?`, 'Geht nur, wenn keine Applikation ihn mehr verwendet.', 'Löschen')) { await call('DELETE', 'pools/' + encodeURIComponent(p.name)); toast('Gelöscht', 'ok'); await load(); }
+      return;
+    }
+    if (!r) return;
+    if (mode === 'xml' && editor) {
+      if (!editor.valid()) { toast('XML ungültig', 'err'); return; }
+      await call('PUT', `pools/${encodeURIComponent(p.name)}/xml`, { xml: editor.value });
+    } else {
+      await call('PUT', 'pools/' + encodeURIComponent(p.name), {
+        runtimeVersion: f.runtimeVersion.value, pipelineMode: f.pipelineMode.value, startMode: f.startMode.value, identityType: f.identityType.value,
+        userName: f.userName.value || null, password: f.password.value || null, autoStart: f.autoStart.checked, enable32Bit: f.enable32Bit.checked,
+        idleTimeoutMinutes: +f.idleTimeoutMinutes.value, recycleMinutes: +f.recycleMinutes.value, queueLength: +f.queueLength.value, maxProcesses: +f.maxProcesses.value,
+      });
+    }
+    toast('Gespeichert', 'ok'); await load();
+  } catch (e) { error(e); }
+}
+
+async function newPool() {
+  if (!server) return;
+  const name = el('input', { placeholder: 'z. B. ShopApi' });
+  const rt = el('select', {}, el('option', { value: '' }, 'Kein verwalteter Code (ASP.NET Core)'), el('option', { value: 'v4.0' }, '.NET CLR v4.0'));
+  if (!(await modal('Neuer App-Pool', el('div', { class: 'stack' }, el('label', {}, 'Name', name), el('label', {}, '.NET-CLR', rt)), [['Abbrechen', false], ['Anlegen', true, 'primary']]))) return;
+  try { await call('POST', 'pools', { name: name.value, runtimeVersion: rt.value, pipelineMode: 'Integrated' }); toast('Angelegt', 'ok'); await load(); } catch (e) { error(e); }
+}
+</script>
+</body>
+</html>

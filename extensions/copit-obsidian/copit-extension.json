@@ -2,7 +2,7 @@
   "id": "copit-obsidian",
   "name": "Copit Obsidian",
   "version": "1.0.0",
-  "description": "Verkettet Agents, Tickets, Projekte, Applikationen, Services, API-Aufrufe, Endpunkte, externe Systeme und Werkzeuge als Notizen mit Frontmatter in deinem Obsidian-Vault – inkl. Tagesbericht und Vault-Kontext für Agents.",
+  "description": "VERALTET – seit Copit 0.6.0 eingebaut (Navigation → Obsidian). Verkettet Agents, Tickets, Projekte, Applikationen, Services, API-Aufrufe, Endpunkte, externe Systeme und Werkzeuge als Notizen mit Frontmatter in deinem Obsidian-Vault – inkl. Tagesbericht und Vault-Kontext für Agents.",
   "author": "Copit",
   "homepage": "https://github.com/Copit-Code/Copit/tree/main/extensions/copit-obsidian",
   "agentTemplates": [

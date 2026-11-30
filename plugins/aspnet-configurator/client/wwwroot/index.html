@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>ASP.NET Configurator</title>
+  <link rel="stylesheet" href="/copit/ui.css">
+  <style>
+    .files { display: flex; gap: 4px; flex-wrap: wrap; }
+    .files button.on { background: var(--accent-soft); border-color: var(--accent); }
+    .changes td { font-family: var(--mono); font-size: 12px; }
+    .browser { max-height: 52vh; overflow: auto; border: 1px solid var(--line-soft); }
+    .browser .item { padding: 6px 10px; cursor: pointer; font-family: var(--mono); font-size: 12.5px; }
+    .browser .item:hover { background: var(--hover); }
+    .dirty::after { content: " ●"; color: var(--amber); }
+  </style>
+</head>
+<body>
+  <div class="caption">Plugin</div>
+  <h1>ASP.NET Configurator</h1>
+  <div class="muted" style="margin-bottom:14px">appsettings deiner ASP.NET-Core-Applikationen direkt auf dem Server bearbeiten – grafisch oder als Code. Vor jedem Speichern legt der Dienst ein Backup an.</div>
+  <div id="servers" class="card"></div>
+  <div class="split" style="margin-top:14px">
+    <div class="card stack">
+      <div class="row"><span class="caption grow">Applikationen</span><button class="chip" id="addApp">+ App</button><button class="chip" id="fromIis" title="Applikationen aus dem IIS des Servers übernehmen">Aus IIS</button></div>
+      <div id="apps" class="list"></div>
+    </div>
+    <div class="card stack" id="detail"><div class="empty">Links eine Applikation wählen oder mit „+ App“ anlegen und ihre appsettings-Dateien zuweisen.</div></div>
+  </div>
+
+<script src="/copit/sdk.js"></script>
+<script>
+const { el, toast, error, modal, confirm, prompt } = copit.ui;
+let server = null, apps = [], app = null;
+let file = null;            // { path, original, hash, text, comments }
+let fileTab = null;         // Pfad oder '__effective'
+let view = 'tree';          // tree | code
+let tree = null, code = null;
+
+const bar = copit.ui.serverBar(document.getElementById('servers'), async id => { server = id; app = null; file = null; await loadApps(); renderDetail(); }, { port: 7481 });
+const call = (m, p, b) => copit.host.call(server, m, p, b);
+
+async function loadApps() {
+  const box = document.getElementById('apps');
+  box.innerHTML = '';
+  if (!server) { box.append(el('div', { class: 'empty' }, 'Erst einen Server hinzufügen.')); return; }
+  apps = await copit.invoke('apps', { serverId: server });
+  if (!apps.length) box.append(el('div', { class: 'empty' }, 'Noch keine Applikationen.'));
+  for (const a of apps)
+    box.append(el('div', { class: 'item' + (app && app.id === a.id ? ' sel' : ''), onclick: () => openApp(a) }, a.name, el('small', {}, `${a.paths.length} Datei(en)`)));
+}
+
+async function openApp(a) {
+  if (file && file.text !== file.original && !(await confirm('Ungespeicherte Änderungen', 'Änderungen verwerfen?', 'Verwerfen'))) return;
+  app = a; file = null; fileTab = a.paths[0] || null;
+  await loadApps(); renderDetail();
+  if (fileTab) await openFile(fileTab);
+}
+
+function renderDetail() {
+  const d = document.getElementById('detail');
+  d.innerHTML = '';
+  if (!app) { d.append(el('div', { class: 'empty' }, 'Links eine Applikation wählen oder mit „+ App“ anlegen und ihre appsettings-Dateien zuweisen.')); return; }
+  d.append(el('div', { class: 'row' },
+    el('h2', { class: 'grow', style: { margin: 0 } }, app.name),
+    el('button', { class: 'chip', onclick: () => editApp(app) }, 'App bearbeiten'),
+    el('button', { class: 'chip', onclick: addPath }, '+ Datei')));
+  const files = el('div', { class: 'files' });
+  for (const p of app.paths)
+    files.append(el('button', { class: 'chip' + (fileTab === p ? ' on' : '') + (fileTab === p && file && file.text !== file.original ? ' dirty' : ''), title: p, onclick: () => openFile(p) }, p.split(/[\\/]/).pop()));
+  if (app.paths.length > 1) files.append(el('button', { class: 'chip' + (fileTab === '__effective' ? ' on' : ''), onclick: showEffective, title: 'Alle Dateien zusammengeführt, wie ASP.NET Core sie lädt' }, 'Wirksam'));
+  d.append(files);
+  if (!app.paths.length) { d.append(el('div', { class: 'empty' }, 'Noch keine Dateien – „+ Datei“ und z. B. appsettings.json und appsettings.Production.json wählen.')); return; }
+  const body = el('div', { id: 'body', class: 'stack' });
+  d.append(body);
+  if (file && fileTab === file.path) renderFile(body);
+}
+
+async function openFile(path) {
+  if (file && file.text !== file.original && file.path !== path && !(await confirm('Ungespeicherte Änderungen', 'Änderungen an ' + file.path.split(/[\\/]/).pop() + ' verwerfen?', 'Verwerfen'))) return;
+  fileTab = path; renderDetail();
+  const body = document.getElementById('body');
+  body.innerHTML = '<div class="muted"><span class="spin"></span> lade…</div>';
+  try {
+    const r = await call('GET', 'files/read?path=' + encodeURIComponent(path));
+    file = { path: r.path, original: r.content, text: r.content, hash: r.hash, modified: r.modified, comments: hasComments(r.content), invalid: r.valid };
+  } catch (e) { file = null; body.innerHTML = ''; body.append(el('div', { class: 'err' }, e.message)); return; }
+  renderDetail();
+}
+
+function hasComments(t) { let s = false; for (let i = 0; i < t.length - 1; i++) { const c = t[i]; if (s) { if (c === '\\') i++; else if (c === '"') s = false; continue; } if (c === '"') s = true; else if (c === '/' && (t[i + 1] === '/' || t[i + 1] === '*')) return true; } return false; }
+
+function renderFile(body) {
+  body.innerHTML = '';
+  const dirty = file.text !== file.original;
+  body.append(el('div', { class: 'row' },
+    el('span', { class: 'mono muted grow', title: file.path }, file.path),
+    el('button', { class: 'chip', onclick: format }, 'Formatieren'),
+    el('button', { class: 'chip', onclick: showBackups }, 'Backups'),
+    el('button', { class: 'chip', onclick: () => openFile(file.path) }, 'Neu laden'),
+    el('button', { class: 'primary', disabled: !dirty, onclick: save }, 'Speichern')));
+  copit.ui.tabs(body, [['tree', 'Grafisch'], ['code', 'Code'], ['env', 'Umgebungsvariablen']], k => { syncFromCode(); view = k; drawEditor(); }).select(view);
+  const host = el('div', { id: 'editor' });
+  body.append(host);
+  if (file.comments) body.append(el('div', { class: 'warn', style: { fontSize: '12px' } }, 'Die Datei enthält Kommentare. Änderungen im grafischen Editor schreiben die Datei neu formatiert – Kommentare gehen dabei verloren. Im Code-Editor bleiben sie erhalten.'));
+  drawEditor();
+}
+
+function syncFromCode() {
+  if (view === 'code' && code) file.text = code.value;
+}
+
+function drawEditor() {
+  const host = document.getElementById('editor');
+  if (!host) return;
+  host.innerHTML = '';
+  tree = code = null;
+  if (view === 'code') {
+    code = copit.ui.codeEditor(host, file.text, {
+      validate: t => { try { copit.ui.parseJsonc(t); return null; } catch (e) { return e.message; } },
+      onChange: t => { file.text = t; markDirty(); },
+      onSave: () => save(),
+    });
+    return;
+  }
+  let obj;
+  try { obj = copit.ui.parseJsonc(file.text); }
+  catch (e) { host.append(el('div', { class: 'err' }, 'JSON ungültig – im Code-Editor korrigieren: ' + e.message)); return; }
+  if (view === 'env') {
+    copit.invoke('envVars', { content: file.text }).then(list => host.append(el('pre', { class: 'out' }, list.join('\n') || '(leer)'))).catch(error);
+    return;
+  }
+  host.append(el('div', { class: 'row', style: { marginBottom: '6px' } },
+    el('button', { class: 'chip', onclick: () => tree.expandAll() }, 'Alles aufklappen'),
+    el('button', { class: 'chip', onclick: () => tree.collapseAll() }, 'Alles zuklappen')));
+  tree = copit.ui.jsonEditor(host, obj, v => { file.text = JSON.stringify(v, null, 2) + '\n'; markDirty(); });
+}
+
+function markDirty() {
+  const btn = document.querySelector('#body button.primary');
+  if (btn) btn.disabled = file.text === file.original;
+  const chip = [...document.querySelectorAll('.files button')].find(b => b.title === file.path);
+  if (chip) chip.classList.toggle('dirty', file.text !== file.original);
+}
+
+async function format() {
+  syncFromCode();
+  try {
+    const r = await copit.invoke('format', { content: file.text });
+    if (r.lostComments && !(await confirm('Formatieren', 'Beim Formatieren gehen die Kommentare der Datei verloren. Fortfahren?', 'Formatieren'))) return;
+    file.text = r.content; drawEditor(); markDirty();
+  } catch (e) { error(e); }
+}
+
+async function save() {
+  syncFromCode();
+  try { copit.ui.parseJsonc(file.text); } catch (e) { toast('JSON ungültig: ' + e.message, 'err'); return; }
+  let changes = [];
+  try { changes = await copit.invoke('diff', { oldText: file.original, newText: file.text }); } catch { }
+  const table = el('table', { class: 'changes' }, el('thead', {}, el('tr', {}, el('th', {}, 'Schlüssel'), el('th', {}, 'Alt'), el('th', {}, 'Neu'))));
+  const tb = el('tbody'); table.append(tb);
+  for (const c of changes.slice(0, 60)) tb.append(el('tr', {}, el('td', {}, c.key), el('td', { class: 'err' }, c.old ?? '–'), el('td', { class: 'ok' }, c.new ?? '–')));
+  const body = el('div', { class: 'stack' },
+    el('div', { class: 'text2' }, `${changes.length} Wert(e) geändert in ${file.path}. Der Dienst sichert die bisherige Fassung als Backup.`),
+    changes.length ? table : el('div', { class: 'muted' }, 'Nur Formatierung/Kommentare geändert.'),
+    el('div', { class: 'muted' }, 'Hinweis: ASP.NET Core übernimmt Änderungen je nach Applikation sofort (reloadOnChange) oder erst nach einem Neustart des App-Pools.'));
+  if (!(await modal('Speichern?', body, [['Abbrechen', false], ['Speichern', true, 'primary']]))) return;
+  try {
+    const r = await call('POST', 'files/write', { path: file.path, content: file.text, expectedHash: file.hash });
+    file.original = file.text; file.hash = r.hash;
+    toast('Gespeichert' + (r.backupId ? ' · Backup ' + r.backupId : ''), 'ok');
+    copit.host.notify('appsettings gespeichert', `${app.name}: ${file.path}`, 'success');
+    renderDetail();
+  } catch (e) { error(e); }
+}
+
+async function showBackups() {
+  try {
+    const list = await call('GET', 'files/backups?path=' + encodeURIComponent(file.path));
+    const box = el('div', { class: 'stack' });
+    if (!list.length) box.append(el('div', { class: 'muted' }, 'Noch keine Backups.'));
+    const preview = el('pre', { class: 'out', style: { display: 'none' } });
+    for (const b of list)
+      box.append(el('div', { class: 'row' }, el('span', { class: 'mono grow' }, copit.ui.fmtDate(b.at) + ` · ${b.size} B`),
+        el('button', { class: 'chip', onclick: async () => { const r = await call('GET', `files/backup?path=${encodeURIComponent(file.path)}&id=${b.id}`); preview.style.display = ''; preview.textContent = r.content; } }, 'Ansehen'),
+        el('button', { class: 'chip', onclick: async () => {
+          if (!(await confirm('Wiederherstellen?', 'Die aktuelle Fassung wird vorher selbst gesichert.', 'Wiederherstellen'))) return;
+          const r = await call('POST', 'files/restore', { path: file.path, id: b.id });
+          file = { ...file, original: r.content, text: r.content, hash: r.hash, comments: hasComments(r.content) };
+          toast('Wiederhergestellt', 'ok'); renderDetail();
+          document.querySelector('.modal-back')?.remove();
+        } }, 'Wiederherstellen')));
+    box.append(preview);
+    await modal('Backups · ' + file.path.split(/[\\/]/).pop(), box, [['Schließen', null]]);
+  } catch (e) { error(e); }
+}
+
+async function showEffective() {
+  fileTab = '__effective'; renderDetail();
+  const body = document.getElementById('body');
+  body.innerHTML = '<div class="muted"><span class="spin"></span> lade alle Dateien…</div>';
+  try {
+    const contents = [];
+    for (const p of app.paths) contents.push((await call('GET', 'files/read?path=' + encodeURIComponent(p))).content);
+    const merged = await copit.invoke('merge', { contents });
+    body.innerHTML = '';
+    body.append(el('div', { class: 'muted' }, 'Zusammengeführt in dieser Reihenfolge (spätere überschreiben frühere): ' + app.paths.map(p => p.split(/[\\/]/).pop()).join(' → ') + '. Nur Ansicht – bearbeitet wird in der jeweiligen Datei.'));
+    body.append(el('pre', { class: 'out', style: { maxHeight: '60vh' } }, JSON.stringify(merged, null, 2)));
+  } catch (e) { body.innerHTML = ''; body.append(el('div', { class: 'err' }, e.message)); }
+}
+
+// ------------------------------------------------------------------ Apps & Dateien zuweisen
+async function editApp(a) {
+  const name = el('input', { value: a?.name || '' });
+  const notes = el('input', { value: a?.notes || '' });
+  const buttons = [['Abbrechen', null]];
+  if (a) buttons.unshift(['Entfernen', 'remove', 'danger']);
+  buttons.push(['Speichern', true, 'primary']);
+  const r = await modal(a ? 'App bearbeiten' : 'Neue App', el('div', { class: 'stack' }, el('label', {}, 'Name', name), el('label', {}, 'Notiz', notes)), buttons);
+  try {
+    if (r === 'remove') { if (await confirm('App entfernen?', 'Nur die Zuordnung in Copit wird entfernt – die Dateien bleiben unverändert.', 'Entfernen')) { await copit.invoke('removeApp', { id: a.id }); app = null; file = null; await loadApps(); renderDetail(); } return; }
+    if (!r) return;
+    const saved = await copit.invoke('saveApp', { app: { ...(a || { paths: [] }), serverId: server, name: name.value, notes: notes.value } });
+    await loadApps(); await openApp(saved);
+    if (!a) addPath();
+  } catch (e) { error(e); }
+}
+
+async function addPath() {
+  const picked = await browse();
+  if (!picked || !picked.length) return;
+  app.paths = [...app.paths, ...picked];
+  try { app = await copit.invoke('saveApp', { app }); await loadApps(); renderDetail(); if (!file) openFile(app.paths[0]); } catch (e) { error(e); }
+}
+
+/** Datei-Browser auf dem Server. Liefert gewählte Pfade. */
+function browse(start) {
+  return new Promise(async resolve => {
+    const list = el('div', { class: 'browser' });
+    const where = el('div', { class: 'mono muted' });
+    const manual = el('input', { placeholder: 'oder Pfad direkt eingeben, z. B. D:\\Apps\\Shop\\appsettings.json' });
+    let cur = start || '';
+    const back = el('div', { class: 'modal-back' });
+    const done = v => { back.remove(); resolve(v); };
+    async function go(path) {
+      list.innerHTML = '<div class="item muted"><span class="spin"></span></div>';
+      try {
+        const r = await call('GET', 'files/browse?path=' + encodeURIComponent(path || ''));
+        cur = r.path; where.textContent = r.path || 'Laufwerke / erlaubte Ordner';
+        list.innerHTML = '';
+        if (r.parent) list.append(el('div', { class: 'item', onclick: () => go(r.parent) }, '⬑ ..'));
+        for (const d of r.dirs) list.append(el('div', { class: 'item', onclick: () => go(d.path) }, '📁 ' + d.name));
+        for (const f of r.files.filter(f => f.json)) list.append(el('div', { class: 'item', onclick: () => done([f.path]) }, '📄 ' + f.name));
+      } catch (e) { list.innerHTML = ''; list.append(el('div', { class: 'item err' }, e.message)); }
+    }
+    async function discover() {
+      if (!cur) return;
+      list.innerHTML = '<div class="item muted"><span class="spin"></span> suche appsettings…</div>';
+      try {
+        const found = await call('GET', 'discover?root=' + encodeURIComponent(cur));
+        list.innerHTML = '';
+        if (!found.length) list.append(el('div', { class: 'item muted' }, 'Keine appsettings*.json gefunden.'));
+        const chosen = new Set();
+        for (const f of found) {
+          const cb = el('input', { type: 'checkbox', onchange: () => cb.checked ? chosen.add(f) : chosen.delete(f) });
+          list.append(el('label', { class: 'item', style: { flexDirection: 'row', gap: '8px' } }, cb, f));
+        }
+        if (found.length) list.append(el('div', { class: 'row', style: { padding: '8px' } }, el('button', { class: 'primary', onclick: () => done([...chosen]) }, 'Gewählte übernehmen')));
+      } catch (e) { error(e); }
+    }
+    back.append(el('div', { class: 'modal stack', style: { width: 'min(760px,94vw)' } },
+      el('h2', {}, 'appsettings-Datei auf dem Server wählen'), where, list, manual,
+      el('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+        el('button', { onclick: discover, title: 'Im aktuellen Ordner (und darunter) nach appsettings*.json suchen' }, 'appsettings hier suchen'),
+        el('button', { onclick: () => done(null) }, 'Abbrechen'),
+        el('button', { class: 'primary', onclick: () => done(manual.value.trim() ? [manual.value.trim()] : null) }, 'Pfad übernehmen'))));
+    back.addEventListener('mousedown', e => { if (e.target === back) done(null); });
+    document.body.append(back);
+    go(start || '');
+  });
+}
+
+async function importIis() {
+  if (!server) return;
+  try {
+    const list = await call('GET', 'iis/apps');
+    if (!list.length) { toast('Keine IIS-Applikationen gefunden (nur unter Windows mit IIS).', 'err'); return; }
+    const chosen = new Set();
+    const box = el('div', { class: 'stack' });
+    for (const a of list) {
+      const cb = el('input', { type: 'checkbox', disabled: !a.appsettings.length, onchange: () => cb.checked ? chosen.add(a) : chosen.delete(a) });
+      box.append(el('label', { style: { flexDirection: 'row', gap: '8px', alignItems: 'flex-start' } }, cb,
+        el('div', {}, el('div', {}, `${a.site}${a.app === '/' ? '' : a.app}`, el('span', { class: 'muted' }, ' · Pool ' + a.pool)),
+          el('div', { class: 'mono muted', style: { fontSize: '11.5px' } }, a.appsettings.length ? a.appsettings.map(p => p.split(/[\\/]/).pop()).join(', ') : 'keine appsettings*.json in ' + a.path))));
+    }
+    if (!(await modal('Applikationen aus IIS übernehmen', box, [['Abbrechen', false], ['Übernehmen', true, 'primary']]))) return;
+    for (const a of chosen) await copit.invoke('saveApp', { app: { serverId: server, name: `${a.site}${a.app === '/' ? '' : a.app}`, paths: a.appsettings, notes: 'IIS · Pool ' + a.pool } });
+    await loadApps();
+    toast(`${chosen.size} App(s) übernommen`, 'ok');
+  } catch (e) { error(e); }
+}
+
+document.getElementById('addApp').onclick = () => server ? editApp(null) : toast('Erst einen Server hinzufügen.', 'err');
+document.getElementById('fromIis').onclick = importIis;
+window.addEventListener('beforeunload', e => { if (file && file.text !== file.original) { e.preventDefault(); e.returnValue = ''; } });
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "id": "aspnet-configurator",
+  "name": "ASP.NET Configurator",
+  "version": "1.0.0",
+  "description": "appsettings von ASP.NET-Core-Applikationen auf deinen Servern bearbeiten – grafisch oder als Code, mit Backups und Wiederherstellen.",
+  "author": "Copit",
+  "homepage": "https://github.com/Copit-Code/Copit/tree/main/plugins/aspnet-configurator",
+  "icon": "sliders",
+  "assembly": "Copit.Plugin.AspNetConfigurator.dll",
+  "ui": "wwwroot/index.html",
+  "minCopit": "0.7.0",
+  "service": {
+    "name": "copit-aspnet-configurator",
+    "description": "Liest und schreibt appsettings-Dateien auf dem Server (mit Backup), schlägt IIS-Applikationen und appsettings-Dateien vor.",
+    "defaultPort": 7481,
+    "platforms": ["windows", "linux"],
+    "install": "Dienst-ZIP entpacken, als Administrator `copit-aspnet-configurator install` ausführen, angezeigte Adresse und Token in Copit eintragen. Optional in copit-service.json `allowedRoots` setzen."
+  }
+}

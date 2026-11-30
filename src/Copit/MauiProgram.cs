@@ -90,6 +90,9 @@ public static class MauiProgram
         s.AddSingleton<DocsService>();
         s.AddSingleton<TicketChangesService>();
         s.AddSingleton<TicketScopeService>();
+        s.AddSingleton<Copit.Core.Obsidian.ObsidianService>();
+        s.AddSingleton(sp => new Copit.Core.Plugins.PluginManager(sp.GetRequiredService<SettingsService>(), null, AppInfo.VersionString));
+        s.AddSingleton<Copit.Core.Plugins.PluginBridge>();
         s.AddSingleton<McpAnalysisService>();
         s.AddSingleton<ActivityService>(_ => new ActivityService());
         // App
@@ -123,6 +126,8 @@ public static class MauiProgram
         s.AddSingleton<DocsView>();
         s.AddSingleton<ChangesView>();
         s.AddSingleton<KnowledgeView>();
+        s.AddSingleton<ObsidianView>();
+        s.AddSingleton<PluginsView>();
         s.AddSingleton<ExtensionsView>();
 
         return builder.Build();

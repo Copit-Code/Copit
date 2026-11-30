@@ -23,6 +23,7 @@
   <a href="docs/erste-schritte.md">Erste Schritte</a> ·
   <a href="docs/funktionen.md">Funktionen</a> ·
   <a href="docs/extensions.md">Extensions</a> ·
+  <a href="docs/plugins.md">Plugins</a> ·
   <a href="docs/entwicklung.md">Entwicklung</a>
 </p>
 
@@ -40,9 +41,11 @@ Copit macht aus den KI-CLIs von **Claude Code** und **GitHub Copilot** ein Cockp
 | **Zeitbuchung** | KI-Vorschläge aus Agent-Läufen, Commits und GitLab-Aktivität; Rückfragen mit Gedächtnis, Tempo-Accounts, Tasks im Epic – oder intern ohne Jira. |
 | **Projekte** | Jira-Epic + Quellordner + GitLab, in Ordnern gruppiert; Tickets, Branch und Pipeline auf einen Blick. |
 | **Automationen** | WENN/DANN-Regeln: Agent fertig → Jira-Kommentar, Pipeline rot → Fix-Agent, Feierabend → Stunden prüfen, mit Testlauf. |
+| **Plugins** | Eigene Seiten per Plugin – mit Marktplatz (GitHub) und eigenem Server-Dienst: ASP.NET Configurator (appsettings), IIS App-Pools, nginx. [Plugins bauen](docs/plugins.md). |
+| **Obsidian** | Ganzes Projekt als verlinkten Wissensgraphen in Obsidian: Tickets mit Umsetzung, Architektur mit allen Zugriffen auf Services und externe Systeme, Probleme, Linkprüfung – eigene Seite in der Navigation. |
 | **Doku** | Vernetzte Projektdoku unter `/docs` im Repo: Architektur, Verlauf (Tickets ↔ Commits ↔ MRs ↔ Sessions), Projektwissen. |
 | **Customize** | Permission-Regeln mit Git-Matrix, Skript-Bibliothek zum Token-Sparen, Integrationen und Auto-Update. |
-| **Extensions** | Agent-Vorlagen, Aktionen, Rezepte, Regeln und eigene Tools aus GitHub – z. B. [Obsidian](extensions/copit-obsidian) und [MCP-Auswertung](extensions/copit-mcp). |
+| **Extensions** | Agent-Vorlagen, Aktionen, Rezepte, Regeln und eigene Tools aus GitHub – z. B. [MCP-Auswertung](extensions/copit-mcp). |
 
 ## Installation
 
@@ -59,7 +62,6 @@ Voraussetzung für Agents ist mindestens eine der CLIs: [Claude Code](https://do
 ## Extensions
 
 ```
-Copit-Code/Copit/extensions/copit-obsidian   Wissensgraph im Obsidian-Vault
 Copit-Code/Copit/extensions/copit-mcp        MCP-Server wählen und Auswertungen prompten
 Copit-Code/Copit/extensions/copit-dotnet     Vorlagen und dotnet test für .NET-Projekte
 ```
@@ -70,9 +72,11 @@ In Copit → **Extensions** eine dieser Quellen eintragen. Eigene Extensions: [d
 
 ```
 src/Copit/            Windows-App (.NET MAUI)
+src/Copit.Plugins.*/  Plugin-Schnittstelle und ServiceKit für Plugin-Dienste
 src/Copit.Core/       Kern: Agents/CLI-Runner, Jira, GitLab, Git, Zeitbuchung, Doku, Extensions
 vscode/copit/         VSCodium-Extension (TypeScript)
 extensions/           Mitgelieferte Copit-Extensions
+plugins/              Plugins (ASP.NET Configurator, IIS, nginx, Vorlage) und Marktplatz-Index
 tests/                Unit- und Integrationstests (.NET)
 installer/            Inno-Setup-Skript
 docs/                 Dokumentation, Release-Notes, Logo

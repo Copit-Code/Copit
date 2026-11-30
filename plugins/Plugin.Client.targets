@@ -1,0 +1,14 @@
+<Project>
+  <!-- Client-Plugin: DLL + plugin.json + wwwroot in den Ausgabeordner; die Plugin-Schnittstelle liefert Copit selbst (nicht mitkopieren). -->
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Copit.Plugins.Abstractions\Copit.Plugins.Abstractions.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

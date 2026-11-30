@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "aspnet-configurator",
+      "name": "ASP.NET Configurator",
+      "description": "appsettings von ASP.NET-Core-Applikationen auf deinen Servern bearbeiten – grafisch oder als Code, mit wirksamer Konfiguration, Backups und Wiederherstellen. Applikationen lassen sich aus dem IIS übernehmen.",
+      "author": "Copit",
+      "icon": "sliders",
+      "version": "1.0.0",
+      "homepage": "https://github.com/Copit-Code/Copit/tree/main/plugins/aspnet-configurator",
+      "download": "https://github.com/Copit-Code/Copit/releases/download/plugin-aspnet-configurator-v1.0.0/aspnet-configurator-1.0.0.zip",
+      "minCopit": "0.7.0",
+      "tags": ["asp.net", "appsettings", "konfiguration", "iis"],
+      "service": {
+        "name": "copit-aspnet-configurator",
+        "description": "Liest und schreibt appsettings-Dateien auf dem Server (mit Backup).",
+        "platforms": ["windows", "linux"],
+        "downloads": {
+          "windows": "https://github.com/Copit-Code/Copit/releases/download/plugin-aspnet-configurator-v1.0.0/copit-aspnet-configurator-1.0.0-win-x64.zip",
+          "linux": "https://github.com/Copit-Code/Copit/releases/download/plugin-aspnet-configurator-v1.0.0/copit-aspnet-configurator-1.0.0-linux-x64.tar.gz"
+        }
+      }
+    },
+    {
+      "id": "iis-manager",
+      "name": "IIS App-Pools",
+      "description": "App-Pools und Sites im IIS verwalten: Status, Starten/Stoppen/Recyceln, Worker-Prozesse, Einstellungen grafisch oder direkt als XML.",
+      "author": "Copit",
+      "icon": "refresh",
+      "version": "1.0.0",
+      "homepage": "https://github.com/Copit-Code/Copit/tree/main/plugins/iis-manager",
+      "download": "https://github.com/Copit-Code/Copit/releases/download/plugin-iis-manager-v1.0.0/iis-manager-1.0.0.zip",
+      "minCopit": "0.7.0",
+      "tags": ["iis", "app-pool", "windows"],
+      "service": {
+        "name": "copit-iis-manager",
+        "description": "Steuert den IIS über Microsoft.Web.Administration.",
+        "platforms": ["windows"],
+        "downloads": {
+          "windows": "https://github.com/Copit-Code/Copit/releases/download/plugin-iis-manager-v1.0.0/copit-iis-manager-1.0.0-win-x64.zip"
+        }
+      }
+    },
+    {
+      "id": "nginx-manager",
+      "name": "nginx",
+      "description": "nginx-Konfiguration verwalten: Sites aktivieren/deaktivieren, Server-Blöcke grafisch oder als Code bearbeiten, Vorlagen, Test und Reload mit automatischem Zurückrollen.",
+      "author": "Copit",
+      "icon": "grid",
+      "version": "1.0.0",
+      "homepage": "https://github.com/Copit-Code/Copit/tree/main/plugins/nginx-manager",
+      "download": "https://github.com/Copit-Code/Copit/releases/download/plugin-nginx-manager-v1.0.0/nginx-manager-1.0.0.zip",
+      "minCopit": "0.7.0",
+      "tags": ["nginx", "reverse-proxy", "linux"],
+      "service": {
+        "name": "copit-nginx-manager",
+        "description": "Liest und schreibt nginx-Konfigurationen, testet mit nginx -t und lädt neu.",
+        "platforms": ["linux", "windows"],
+        "downloads": {
+          "linux": "https://github.com/Copit-Code/Copit/releases/download/plugin-nginx-manager-v1.0.0/copit-nginx-manager-1.0.0-linux-x64.tar.gz",
+          "windows": "https://github.com/Copit-Code/Copit/releases/download/plugin-nginx-manager-v1.0.0/copit-nginx-manager-1.0.0-win-x64.zip"
+        }
+      }
+    }
+  ]
+}

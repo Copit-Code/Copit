@@ -1,5 +1,7 @@
 # Copit Obsidian
 
+> **Ersetzt:** Seit Copit 0.6.0 ist die Obsidian-Dokumentation eingebaut (Navigation → **Obsidian**). Sie schreibt in dieselbe Ordnerstruktur, vorhandene Notizen werden weiterverwendet. Diese Extension wird nicht mehr benötigt.
+
 Macht aus deiner Arbeit in Copit einen verketteten Wissensgraphen in Obsidian. Jede Einheit ist eine eigene Notiz mit Frontmatter. Die Verbindungen stehen als Wikilinks in den Properties und im Text, so dass Graph-Ansicht, Backlinks und Dataview direkt funktionieren.
 
 ```

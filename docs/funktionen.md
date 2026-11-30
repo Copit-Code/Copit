@@ -9,6 +9,8 @@
 - [Zeitbuchung](#zeitbuchung)
 - [Projekte](#projekte)
 - [Automationen](#automationen)
+- [Plugins](#plugins)
+- [Obsidian](#obsidian)
 - [Doku](#doku)
 - [Customize und Einstellungen](#customize-und-einstellungen)
 - [Extensions und Tools](#extensions-und-tools)
@@ -135,6 +137,22 @@ Mitgelieferte Rezepte, zum Teil ausgeschaltet:
 - Feierabend-Check
 - Ticket „In Arbeit“ → Plan-Agent
 
+## Plugins
+
+Seite **Plugins** (unten in der Navigation): native Plugins mit eigenem Menüpunkt installieren – aus dem Marktplatz (GitHub), aus einer ZIP-Datei oder einem Ordner.
+- Plugins können einen **eigenen Server-Dienst** mitbringen; auf der Plugin-Seite trägst du Adresse und Token ein, Copit merkt sich das Zertifikat (Pinning).
+- Mitgeliefert: **ASP.NET Configurator** (appsettings auf Servern grafisch oder als Code), **IIS App-Pools** (Status, Start/Stop/Recyceln, Einstellungen), **nginx** (Sites, Block-Editor, Test und Reload mit Zurückrollen).
+- Eigene Plugins bauen: [plugins.md](plugins.md).
+
+## Obsidian
+
+Eigene Seite **Obsidian**: ein ganzes Projekt als verlinkten Wissensgraphen in einen Obsidian-Vault dokumentieren.
+- **Vault:** Ordner wählen oder einen der Vaults der Obsidian-App; ohne Auswahl der zuletzt geöffnete. Notizen landen im Unterordner `Copit/`.
+- **Inhalt:** Projekt-Übersicht, Tickets mit Umsetzung (Commits, Merge Requests, Agents, betroffene Services), Architektur (Applikationen, Services, Endpunkte, API-Aufrufe mit Ziel, externe Systeme, Werkzeuge, Mermaid), Probleme (offene Bugs, rote Pipelines, fehlgeschlagene Agents) und Projektnotizen.
+- **Links:** eindeutige Wikilinks mit Anzeigetext; nach jedem Lauf werden alle Links geprüft und defekte gemeldet.
+- **Automatik:** Ticket-Umsetzung nach „Agent fertig“, Projekt nach jedem Push.
+- Eigene Texte und Properties in den Notizen bleiben erhalten; nicht mehr gefundene Architektur wird als `veraltet` markiert.
+
 ## Doku
 
 **Doku** erzeugt pro Projekt verlinktes Markdown unter `/docs` im Repo. GitHub und GitLab zeigen es direkt an.
@@ -172,6 +190,6 @@ Installation, Aufbau und Veröffentlichung beschreibt [extensions.md](extensions
 
 | Extension | Inhalt |
 |---|---|
-| [copit-obsidian](../extensions/copit-obsidian/README.md) | Wissensgraph im Obsidian-Vault: Agents, Tickets, Projekte und Architektur (Applikationen, Services, API-Aufrufe, Endpunkte, Systeme, Werkzeuge). Dazu Tagesbericht und Vault-Kontext für Agents. |
+| [copit-obsidian](../extensions/copit-obsidian/README.md) | **Ersetzt durch die eingebaute Seite „Obsidian“.** Wissensgraph im Obsidian-Vault: Agents, Tickets, Projekte und Architektur (Applikationen, Services, API-Aufrufe, Endpunkte, Systeme, Werkzeuge). Dazu Tagesbericht und Vault-Kontext für Agents. |
 | [copit-mcp](../extensions/copit-mcp/README.md) | Tool „MCP-Auswertung“: MCP-Server bewusst auswählen, nur diese werden verwendet. Auswertung prompten, Verlauf und Export. |
 | [copit-dotnet](../extensions/copit-dotnet) | Agent-Vorlagen (Tests, Review) und `dotnet test` als Aktion. |

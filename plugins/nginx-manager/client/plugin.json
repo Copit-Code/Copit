@@ -1,0 +1,19 @@
+{
+  "id": "nginx-manager",
+  "name": "nginx",
+  "version": "1.0.0",
+  "description": "nginx-Konfiguration verwalten: Sites aktivieren/deaktivieren, Server-Blöcke grafisch oder als Code bearbeiten, Vorlagen für Reverse Proxy und statische Sites, Test und Reload mit automatischem Zurückrollen.",
+  "author": "Copit",
+  "homepage": "https://github.com/Copit-Code/Copit/tree/main/plugins/nginx-manager",
+  "icon": "grid",
+  "assembly": "Copit.Plugin.NginxManager.dll",
+  "ui": "wwwroot/index.html",
+  "minCopit": "0.7.0",
+  "service": {
+    "name": "copit-nginx-manager",
+    "description": "Liest und schreibt nginx-Konfigurationen (mit Backup), testet mit nginx -t und lädt neu. Schlägt der Test fehl, wird die Änderung zurückgerollt.",
+    "defaultPort": 7483,
+    "platforms": ["linux", "windows"],
+    "install": "Dienst-Archiv auf dem nginx-Server entpacken und als root `./copit-nginx-manager install` ausführen (systemd). Adresse und Token in Copit eintragen. Standard-Konfigurationsordner: /etc/nginx (änderbar in copit-service.json unter settings.configRoot)."
+  }
+}

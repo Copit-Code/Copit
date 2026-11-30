@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>nginx</title>
+  <link rel="stylesheet" href="/copit/ui.css">
+  <style>
+    .group { margin-top: 8px; }
+    .ng { font: 12.5px/1.6 var(--mono); }
+    .ng .blk { border-left: 1px solid var(--line); margin-left: 10px; padding-left: 10px; }
+    .ng .ln { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+    .ng .ln:hover { background: var(--hover); }
+    .ng input.n { width: 150px; color: var(--accent); font-family: var(--mono); padding: 2px 6px; }
+    .ng input.a { flex: 1; min-width: 160px; font-family: var(--mono); padding: 2px 6px; }
+    .ng .cm { color: var(--muted); font-style: italic; flex: 1; }
+    .ng .acts { opacity: 0; display: flex; gap: 2px; } .ng .ln:hover .acts { opacity: 1; }
+    .ng .acts button { padding: 0 6px; font-size: 11px; }
+    .ng .server { border: 1px solid var(--line-soft); padding: 6px 8px; margin: 8px 0; background: var(--panel); }
+    .dirty::after { content: " ●"; color: var(--amber); }
+  </style>
+</head>
+<body>
+  <div class="caption">Plugin</div>
+  <h1>nginx</h1>
+  <div class="muted" style="margin-bottom:14px">Konfiguration deiner nginx-Server verwalten. Jede Änderung prüft der Dienst mit <span class="mono">nginx -t</span> – schlägt der Test fehl, wird sie automatisch zurückgerollt.</div>
+  <div id="servers" class="card"></div>
+  <div id="status" class="card" style="margin-top:14px"></div>
+  <div class="split" style="margin-top:14px">
+    <div class="card stack">
+      <div class="row"><span class="caption grow">Konfiguration</span><button class="chip" id="newSite">+ Neue Site</button></div>
+      <div id="files"></div>
+    </div>
+    <div class="card stack" id="detail"><div class="empty">Links eine Datei wählen.</div></div>
+  </div>
+
+<script src="/copit/sdk.js"></script>
+<script>
+const { el, toast, error, modal, confirm, prompt } = copit.ui;
+let server = null, files = [], status = null, file = null, view = 'tree', nodes = null, code = null;
+const call = (m, p, b) => copit.host.call(server, m, p, b);
+
+copit.ui.serverBar(document.getElementById('servers'), id => { server = id; file = null; loadAll(); }, { port: 7483 });
+document.getElementById('newSite').onclick = newSite;
+
+async function loadAll() { await Promise.all([loadStatus(), loadFiles()]); renderDetail(); }
+
+async function loadStatus() {
+  const box = document.getElementById('status');
+  box.innerHTML = '';
+  if (!server) { box.append(el('div', { class: 'empty' }, 'Erst einen nginx-Server hinzufügen (Dienst „copit-nginx-manager“).')); return; }
+  try {
+    status = await call('GET', 'status');
+    box.append(el('div', { class: 'row' },
+      el('span', { class: 'pill ' + (status.running ? 'ok' : 'err') }, status.running ? 'läuft' : 'gestoppt'),
+      el('span', { class: 'mono' }, status.version || 'nginx'),
+      el('span', { class: 'muted mono' }, status.configRoot),
+      el('span', { class: 'pill ' + (status.test.ok ? 'ok' : 'err') }, status.test.ok ? 'Konfiguration OK' : 'Konfiguration fehlerhaft'),
+      el('span', { class: 'grow' }),
+      el('button', { class: 'chip', onclick: test }, 'nginx -t'),
+      el('button', { class: 'chip', onclick: reload }, 'Reload')));
+    if (!status.test.ok) box.append(el('pre', { class: 'out err', style: { marginTop: '8px' } }, status.test.output));
+  } catch (e) { box.append(el('div', { class: 'err' }, e.message)); }
+}
+
+async function loadFiles() {
+  const box = document.getElementById('files');
+  box.innerHTML = '';
+  if (!server) return;
+  try { files = await call('GET', 'files'); } catch (e) { box.append(el('div', { class: 'err' }, e.message)); return; }
+  const groups = [['main', 'Haupt'], ['sites-available', 'Sites'], ['sites-enabled', 'Nur in sites-enabled'], ['conf.d', 'conf.d'], ['snippets', 'Snippets'], ['streams-available', 'Streams']];
+  for (const [g, label] of groups) {
+    const list = files.filter(f => f.group === g);
+    if (!list.length) continue;
+    box.append(el('div', { class: 'caption group' }, label));
+    const l = el('div', { class: 'list' });
+    for (const f of list) {
+      const item = el('div', { class: 'item row' + (file && file.path === f.path ? ' sel' : ''), style: { flexWrap: 'nowrap' }, onclick: () => openFile(f.path) },
+        el('span', { class: 'grow mono', style: { fontSize: '12.5px' } }, f.name));
+      if (f.enabled !== null && f.enabled !== undefined) {
+        const t = el('button', { class: 'chip' + (f.enabled ? ' on' : ''), title: f.enabled ? 'Aktiv – klicken zum Deaktivieren' : 'Inaktiv – klicken zum Aktivieren' }, f.enabled ? 'aktiv' : 'aus');
+        t.onclick = e => { e.stopPropagation(); toggleSite(f); };
+        item.append(t);
+      }
+      l.append(item);
+    }
+    box.append(l);
+  }
+}
+
+async function test() {
+  try { const r = await call('POST', 'test'); await modal('nginx -t', el('pre', { class: 'out ' + (r.ok ? 'ok' : 'err') }, r.output), [['OK', null]]); await loadStatus(); } catch (e) { error(e); }
+}
+async function reload() {
+  if (!(await confirm('nginx neu laden?', 'Die Konfiguration wird geprüft und neu geladen (ohne Verbindungsabbruch).', 'Reload'))) return;
+  try { const r = await call('POST', 'reload'); toast('nginx neu geladen', 'ok'); copit.host.notify('nginx neu geladen', r.reload.output || '', 'success'); await loadStatus(); }
+  catch (e) { error(e); }
+}
+
+async function toggleSite(f) {
+  const act = f.enabled ? 'disable' : 'enable';
+  try {
+    const r = await copit.host.service(server, 'POST', `sites/${encodeURIComponent(f.name)}/${act}`);
+    if (!r.ok) { await modal('Nicht übernommen', el('div', { class: 'stack' }, el('div', { class: 'err' }, r.json?.error || r.text), el('pre', { class: 'out' }, r.json?.test?.output || '')), [['OK', null]]); return; }
+    toast(`${f.name} ${act === 'enable' ? 'aktiviert' : 'deaktiviert'} – Reload nicht vergessen`, 'ok');
+    await loadFiles();
+  } catch (e) { error(e); }
+}
+
+async function openFile(path) {
+  if (file && file.text !== file.original && !(await confirm('Ungespeicherte Änderungen', 'Änderungen verwerfen?', 'Verwerfen'))) return;
+  try {
+    const r = await call('GET', 'files/read?path=' + encodeURIComponent(path));
+    file = { path: r.path, original: r.content, text: r.content, hash: r.hash };
+    nodes = null;
+    await loadFiles(); renderDetail();
+  } catch (e) { error(e); }
+}
+
+function renderDetail() {
+  const d = document.getElementById('detail');
+  d.innerHTML = '';
+  if (!file) { d.append(el('div', { class: 'empty' }, 'Links eine Datei wählen.')); return; }
+  const dirty = file.text !== file.original;
+  d.append(el('div', { class: 'row' },
+    el('span', { class: 'mono grow' + (dirty ? ' dirty' : ''), title: file.path }, file.path),
+    el('button', { class: 'chip', onclick: showBackups }, 'Backups'),
+    el('button', { class: 'chip danger', onclick: removeFile }, 'Löschen'),
+    el('button', { class: '', disabled: !dirty, onclick: () => save(false) }, 'Speichern'),
+    el('button', { class: 'primary', disabled: !dirty, onclick: () => save(true) }, 'Speichern & Reload')));
+  copit.ui.tabs(d, [['tree', 'Grafisch'], ['code', 'Code'], ['summary', 'Übersicht']], async k => { await syncToText(); view = k; drawEditor(); }).select(view);
+  d.append(el('div', { id: 'editor' }));
+  drawEditor();
+}
+
+async function syncToText() {
+  if (view === 'code' && code) file.text = code.value;
+  if (view === 'tree' && nodes) file.text = await copit.invoke('format', { nodes });
+}
+
+async function drawEditor() {
+  const host = document.getElementById('editor');
+  if (!host) return;
+  host.innerHTML = ''; code = null;
+  if (view === 'code') {
+    code = copit.ui.codeEditor(host, file.text, { indent: '    ', onChange: t => { file.text = t; nodes = null; markDirty(); }, onSave: () => save(false) });
+    return;
+  }
+  let parsed;
+  try { parsed = await copit.invoke('parse', { content: file.text }); }
+  catch (e) { host.append(el('div', { class: 'err' }, 'Konfiguration nicht lesbar – im Code-Editor korrigieren: ' + e.message)); return; }
+  if (view === 'summary') {
+    if (!parsed.servers.length) { host.append(el('div', { class: 'empty' }, 'Keine server-Blöcke in dieser Datei.')); return; }
+    for (const s of parsed.servers)
+      host.append(el('div', { class: 'card' },
+        el('div', { class: 'row' }, el('b', {}, s.serverName || '(ohne server_name)'), ...s.listen.map(l => el('span', { class: 'pill' }, l)), s.ssl ? el('span', { class: 'pill ok' }, 'TLS') : null),
+        s.root ? el('div', { class: 'muted mono' }, 'root ' + s.root) : null,
+        el('table', {}, el('tbody', {}, ...s.locations.map(l => el('tr', {}, el('td', { class: 'mono' }, 'location ' + l.path), el('td', { class: 'mono text2' }, l.target)))))));
+    return;
+  }
+  nodes = parsed.nodes;
+  host.append(el('div', { class: 'muted', style: { marginBottom: '6px' } }, 'Direktiven direkt bearbeiten; ＋ fügt Direktiven oder Blöcke hinzu. Formatierung wird beim Speichern vereinheitlicht, Kommentare bleiben erhalten.'));
+  const tree = el('div', { class: 'ng' });
+  host.append(tree);
+  renderTree(tree, nodes);
+}
+
+function renderTree(container, list) {
+  container.innerHTML = '';
+  const changed = () => { markDirty(true); };
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i];
+    const acts = el('span', { class: 'acts' },
+      el('button', { class: 'ghost', title: 'Nach oben', onclick: () => { if (i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; changed(); renderTree(container, list); } } }, '↑'),
+      el('button', { class: 'ghost danger', title: 'Entfernen', onclick: () => { list.splice(i, 1); changed(); renderTree(container, list); } }, '✕'));
+    if (n.name === '#') {
+      const cm = el('span', { class: 'cm', contenteditable: 'true' }, n.comment || '');
+      cm.addEventListener('input', () => { n.comment = cm.textContent; changed(); });
+      container.append(el('div', { class: 'ln' }, el('span', { class: 'muted' }, '#'), cm, acts));
+      continue;
+    }
+    const name = el('input', { class: 'n', value: n.name });
+    const args = el('input', { class: 'a', value: n.args.join(' ') });
+    name.oninput = () => { n.name = name.value.trim(); changed(); };
+    args.oninput = () => { n.args = splitArgs(args.value); changed(); };
+    const line = el('div', { class: 'ln' }, name, args);
+    if (n.children) {
+      line.append(el('span', { class: 'muted' }, '{'));
+      acts.prepend(el('button', { class: 'ghost', title: 'Direktive oder Block hinzufügen', onclick: () => addTo(n.children, () => renderTree(container, list)) }, '＋'));
+      line.append(acts);
+      const wrap = el('div', { class: n.name === 'server' ? 'server' : '' }, line);
+      const kids = el('div', { class: 'blk' });
+      renderTree(kids, n.children);
+      wrap.append(kids, el('div', { class: 'muted' }, '}'));
+      container.append(wrap);
+    } else { line.append(el('span', { class: 'muted' }, ';'), acts); container.append(line); }
+  }
+  if (container.parentElement && container.parentElement.id === 'editor')
+    container.append(el('button', { class: 'chip', style: { marginTop: '8px' }, onclick: () => addTo(list, () => renderTree(container, list)) }, '＋ auf oberster Ebene'));
+}
+
+function splitArgs(s) { const out = []; const re = /"[^"]*"|'[^']*'|\S+/g; let m; while ((m = re.exec(s))) out.push(m[0]); return out; }
+
+async function addTo(list, redraw) {
+  const kind = el('select', {}, el('option', { value: 'd' }, 'Direktive (z. B. proxy_set_header Host $host)'), el('option', { value: 'b' }, 'Block (z. B. location /api)'), el('option', { value: 'c' }, 'Kommentar'));
+  const name = el('input', { placeholder: 'Name, z. B. location' });
+  const args = el('input', { placeholder: 'Argumente, z. B. /api' });
+  if (!(await modal('Hinzufügen', el('div', { class: 'stack' }, kind, el('label', {}, 'Name / Kommentar', name), el('label', {}, 'Argumente', args)), [['Abbrechen', false], ['Hinzufügen', true, 'primary']]))) return;
+  if (kind.value === 'c') list.push({ name: '#', args: [], comment: name.value });
+  else if (name.value.trim()) list.push({ name: name.value.trim(), args: splitArgs(args.value), children: kind.value === 'b' ? [] : null });
+  markDirty(true); redraw();
+}
+
+function markDirty(treeChanged) {
+  if (treeChanged) file.text = file.original + ' ';   // vorläufig als geändert markieren; Text entsteht beim Speichern aus dem Baum
+  const d = document.getElementById('detail');
+  d.querySelectorAll('button.primary, button:not(.chip):not(.ghost)').forEach(b => { if (b.textContent.startsWith('Speichern')) b.disabled = false; });
+  d.querySelector('.mono.grow')?.classList.add('dirty');
+}
+
+async function save(withReload) {
+  await syncToText();
+  const r = await copit.host.service(server, 'POST', 'files/write', { path: file.path, content: file.text, expectedHash: file.hash, reload: withReload });
+  if (!r.ok) {
+    await modal('Nicht gespeichert', el('div', { class: 'stack' }, el('div', { class: 'err' }, r.json?.error || r.text || ('Fehler ' + r.status)), r.json?.test ? el('pre', { class: 'out' }, r.json.test.output) : null,
+      r.json?.rolledBack ? el('div', { class: 'muted' }, 'Die Datei auf dem Server ist unverändert.') : null), [['OK', null]]);
+    return;
+  }
+  file.original = file.text = (await call('GET', 'files/read?path=' + encodeURIComponent(file.path))).content;
+  file.hash = r.json.hash;
+  toast(withReload ? (r.json.reloaded?.ok ? 'Gespeichert und neu geladen' : 'Gespeichert – Reload fehlgeschlagen: ' + (r.json.reloaded?.output || '')) : 'Gespeichert (nginx -t OK)', withReload && !r.json.reloaded?.ok ? 'err' : 'ok');
+  nodes = null; renderDetail(); loadStatus();
+}
+
+async function removeFile() {
+  if (!(await confirm('Datei löschen?', file.path + ' wird gelöscht (vorher gesichert). Ist es eine aktive Site, wird sie deaktiviert.', 'Löschen'))) return;
+  const r = await copit.host.service(server, 'DELETE', 'files?path=' + encodeURIComponent(file.path));
+  if (!r.ok) { error(new Error(r.json?.error || r.text)); return; }
+  toast('Gelöscht', 'ok'); file = null; await loadFiles(); renderDetail();
+}
+
+async function showBackups() {
+  try {
+    const list = await call('GET', 'files/backups?path=' + encodeURIComponent(file.path));
+    const box = el('div', { class: 'stack' });
+    if (!list.length) box.append(el('div', { class: 'muted' }, 'Noch keine Backups.'));
+    const preview = el('pre', { class: 'out', style: { display: 'none' } });
+    for (const b of list)
+      box.append(el('div', { class: 'row' }, el('span', { class: 'mono grow' }, copit.ui.fmtDate(b.at)),
+        el('button', { class: 'chip', onclick: async () => { const r = await call('GET', `files/backup?path=${encodeURIComponent(file.path)}&id=${b.id}`); preview.style.display = ''; preview.textContent = r.content; } }, 'Ansehen'),
+        el('button', { class: 'chip', onclick: async () => {
+          const r = await copit.host.service(server, 'POST', 'files/restore', { path: file.path, id: b.id });
+          if (!r.ok) { error(new Error(r.json?.error || r.text)); return; }
+          file = { ...file, original: r.json.content, text: r.json.content, hash: r.json.hash }; nodes = null;
+          toast('Wiederhergestellt (nginx -t OK)', 'ok'); document.querySelector('.modal-back')?.remove(); renderDetail();
+        } }, 'Wiederherstellen')));
+    box.append(preview);
+    await modal('Backups', box, [['Schließen', null]]);
+  } catch (e) { error(e); }
+}
+
+async function newSite() {
+  if (!server) return;
+  const kind = el('select', {}, el('option', { value: 'proxy' }, 'Reverse Proxy (z. B. ASP.NET Core / Kestrel)'), el('option', { value: 'static' }, 'Statische Site / SPA'), el('option', { value: 'redirect' }, 'Weiterleitung'));
+  const name = el('input', { placeholder: 'shop.example.com' });
+  const target = el('input', { placeholder: 'http://127.0.0.1:5000 · /var/www/shop · https://neu.example.com' });
+  const file_ = el('input', { placeholder: 'Dateiname (leer = server_name)' });
+  const ssl = el('input', { type: 'checkbox' });
+  const ok = await modal('Neue Site', el('div', { class: 'stack' }, el('label', {}, 'Art', kind), el('label', {}, 'server_name', name), el('label', {}, 'Ziel', target),
+    el('label', { style: { flexDirection: 'row', gap: '6px' } }, ssl, 'HTTPS (Zertifikatspfade danach anpassen, HTTP wird umgeleitet)'), el('label', {}, 'Datei in sites-available', file_)), [['Abbrechen', false], ['Anlegen', true, 'primary']]);
+  if (!ok) return;
+  try {
+    const content = await copit.invoke('template', { kind: kind.value, serverName: name.value, target: target.value, port: 80, ssl: ssl.checked });
+    const fname = (file_.value || name.value || 'neue-site').trim().replace(/[^A-Za-z0-9._-]/g, '-');
+    const path = status.configRoot.replace(/[\\/]$/, '') + (status.configRoot.includes('\\') ? '\\sites-available\\' : '/sites-available/') + fname;
+    const r = await copit.host.service(server, 'POST', 'files/write', { path, content, create: true });
+    if (!r.ok) { await modal('Nicht angelegt', el('div', { class: 'stack' }, el('div', { class: 'err' }, r.json?.error || r.text), el('pre', { class: 'out' }, r.json?.test?.output || '')), [['OK', null]]); return; }
+    toast('Site angelegt – zum Aktivieren in der Liste auf „aus“ klicken', 'ok');
+    await loadFiles(); await openFile(path);
+  } catch (e) { error(e); }
+}
+</script>
+</body>
+</html>
