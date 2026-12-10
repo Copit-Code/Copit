@@ -106,6 +106,11 @@ Copit zeigt zu jedem Agent, wie weit das Ticket geliefert ist: **Commit → Push
 - **Mehrere Projekte in einem Epic:** Im Projekt-Editor unter „Ticket-Filter“ eine Jira-Component, ein Label oder JQL eintragen. Das Projekt zeigt dann nur passende Tickets, neue Tickets bekommen Component und Label automatisch. Ohne Filter ordnet Copit über Commits und Branches im Repo zu, manuell über Ticket → „Projekt zuordnen…“. Nicht zugeordnete Tickets sind markiert und lassen sich ausblenden.
 - **Projektseite:**
   - Ticket-Board des Epics, Notizen und Sessions.
+  - **Git-Stand pro Ticket** auf jeder Karte (Tooltip zeigt die Branches):
+    - Branch-Symbol, cyan: Branch mit Commits, die noch nicht im Hauptbranch sind
+    - Branch-Symbol, grau: Branch angelegt, noch ohne Commits
+    - Merge-Symbol, grün: im Hauptbranch (Merge, Squash oder Commit mit Ticket-Key), kein offener Branch mehr
+    - Merge-Symbol, gelb: schon im Hauptbranch, aber der Branch hat neue Commits
   - Neues Ticket mit KI-Ausarbeitung und Schätzung.
   - Aus einem Ticket heraus eine Session starten, mit oder ohne Branch.
 

@@ -114,6 +114,79 @@ public class TicketChanges
     public DateTime? Last => Commits.Count > 0 ? Commits.Max(c => c.Date) : null;
 }
 
+/// <summary>Git-Stand eines Tickets für die Ticket-Karten.</summary>
+public enum TicketGitState
+{
+    /// <summary>Kein Branch, keine Commits mit dem Key.</summary>
+    None,
+    /// <summary>Branch angelegt, aber noch ohne eigene Commits.</summary>
+    BranchEmpty,
+    /// <summary>Branch mit Commits, die noch nicht im Hauptbranch sind.</summary>
+    Open,
+    /// <summary>Im Hauptbranch (Merge, Squash oder direkter Commit) und kein offener Branch mehr.</summary>
+    Merged,
+    /// <summary>Schon (teilweise) im Hauptbranch, aber ein Branch hat neue Commits.</summary>
+    MergedWithNew,
+}
+
+/// <summary>Git-Stand eines Tickets: Branches mit dem Key, offene Commits, im Hauptbranch?</summary>
+public record TicketGitInfo(TicketGitState State, List<string> Branches, int Ahead, string? BaseBranch)
+{
+    public static readonly TicketGitInfo Empty = new(TicketGitState.None, [], 0, null);
+
+    /// <summary>Ermittelt den Zustand aus den Einzelteilen (ohne Git, testbar).</summary>
+    public static TicketGitInfo From(IReadOnlyList<(string Branch, int Ahead)> branches, bool onBase, string? baseBranch)
+    {
+        var ahead = branches.Sum(b => b.Ahead);
+        var names = branches.OrderByDescending(b => b.Ahead).Select(b => b.Branch).ToList();
+        var state = (branches.Count, ahead, onBase) switch
+        {
+            (0, _, false) => TicketGitState.None,
+            (0, _, true) => TicketGitState.Merged,
+            (_, > 0, true) => TicketGitState.MergedWithNew,
+            (_, > 0, false) => TicketGitState.Open,
+            (_, _, true) => TicketGitState.Merged,
+            _ => TicketGitState.BranchEmpty,
+        };
+        return new TicketGitInfo(state, names, ahead, baseBranch);
+    }
+
+    /// <summary>Kurztext für die Karte.</summary>
+    public string Text
+    {
+        get
+        {
+            var main = BaseBranch is { Length: > 0 } b ? b[(b.LastIndexOf('/') + 1)..] : "main";
+            return State switch
+            {
+                TicketGitState.Merged => $"in {main}",
+                TicketGitState.MergedWithNew => $"in {main} · {Ahead} neue{(Ahead == 1 ? "r" : "")} Commit{(Ahead == 1 ? "" : "s")}",
+                TicketGitState.Open => $"Branch · {Ahead} Commit{(Ahead == 1 ? "" : "s")} offen",
+                TicketGitState.BranchEmpty => "Branch ohne Commits",
+                _ => "",
+            };
+        }
+    }
+
+    /// <summary>Tooltip: Branches und Zustand.</summary>
+    public string Tooltip
+    {
+        get
+        {
+            var main = BaseBranch ?? "Hauptbranch";
+            var head = State switch
+            {
+                TicketGitState.Merged => $"Im {main} gemergt.",
+                TicketGitState.MergedWithNew => $"Schon im {main}, aber {Ahead} Commit(s) auf dem Branch sind noch nicht gemergt.",
+                TicketGitState.Open => $"Branch vorhanden, {Ahead} Commit(s) noch nicht im {main}.",
+                TicketGitState.BranchEmpty => "Branch angelegt, noch keine eigenen Commits.",
+                _ => "Kein Branch.",
+            };
+            return Branches.Count == 0 ? head : head + "\n" + string.Join("\n", Branches.Take(5)) + (Branches.Count > 5 ? $"\n… und {Branches.Count - 5} weitere" : "");
+        }
+    }
+}
+
 /// <summary>Übersichtszeile für „Änderungen pro Ticket“.</summary>
 public record TicketSummary(string Ticket, int Commits, int Files, int Added, int Removed, DateTime Last, List<string> Authors);
 
@@ -230,6 +303,59 @@ public partial class TicketChangesService(GitService git)
         }
         if (res.Commits.Count > 0) res.FileCount = (await NetDiffAsync(repo, res, ct)).Count;
         return res;
+    }
+
+    /// <summary>
+    /// Git-Stand aller Tickets im Repo (Key → Zustand), aus lokalen und Remote-Branches:
+    /// Branches mit dem Key im Namen und deren Commits, die nicht im Hauptbranch sind; dazu Keys in den
+    /// Commit-Nachrichten des Hauptbranchs (erkennt Merge-, Squash- und direkte Commits, auch wenn der Branch gelöscht ist).
+    /// </summary>
+    public async Task<Dictionary<string, TicketGitInfo>> GitStatesAsync(string repo, int days = 365, CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, TicketGitInfo>(StringComparer.OrdinalIgnoreCase);
+        var baseRef = await DefaultBranchAsync(repo, ct);
+        // Keys im Hauptbranch
+        var onBase = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (baseRef != null)
+        {
+            var log = await git.RunAsync(repo, ct, "log", baseRef, $"--since={days}.days", "--pretty=format:%s%n%b", "-n", "20000");
+            foreach (Match m in KeyRx().Matches(log.StdOut.ToUpperInvariant())) onBase.Add(m.Value);
+        }
+        // Branches mit Key im Namen; lokal und remote mit gleichem Namen nur einmal (lokal gewinnt)
+        var refs = (await git.RunAsync(repo, ct, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")).StdOut
+            .Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(r => !r.EndsWith("/HEAD")).ToList();
+        var byKey = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var full in refs)
+        {
+            var local = full.StartsWith("refs/heads/");
+            var shortName = local ? full["refs/heads/".Length..] : full["refs/remotes/".Length..];
+            var plain = local ? shortName : shortName.Contains('/') ? shortName[(shortName.IndexOf('/') + 1)..] : shortName;
+            if (baseRef != null && (shortName == baseRef || plain == baseRef[(baseRef.LastIndexOf('/') + 1)..])) continue;
+            foreach (var key in KeyRx().Matches(plain.ToUpperInvariant()).Select(m => m.Value).Distinct())
+            {
+                var map = byKey.TryGetValue(key, out var x) ? x : byKey[key] = new(StringComparer.OrdinalIgnoreCase);
+                if (local || !map.ContainsKey(plain)) map[plain] = shortName;
+            }
+        }
+        foreach (var (key, branches) in byKey)
+        {
+            var list = new List<(string, int)>();
+            foreach (var b in branches.Values)
+            {
+                var ahead = 0;
+                if (baseRef != null)
+                {
+                    var r = await git.RunAsync(repo, ct, "rev-list", "--count", "--no-merges", $"{baseRef}..{b}");
+                    int.TryParse(r.StdOut.Trim(), out ahead);
+                }
+                list.Add((b, ahead));
+            }
+            result[key] = TicketGitInfo.From(list, onBase.Contains(key), baseRef);
+        }
+        foreach (var key in onBase)
+            if (!result.ContainsKey(key)) result[key] = TicketGitInfo.From([], true, baseRef);
+        return result;
     }
 
     public async Task<string?> DefaultBranchAsync(string repo, CancellationToken ct = default)

@@ -41,6 +41,7 @@
             <conv:NotNullConverter x:Key="NotNull" />
             <conv:IsNullConverter x:Key="IsNull" />
             <conv:StatusColorConverter x:Key="StatusColor" />
+            <conv:ResourceColorConverter x:Key="ResColor" />
             <conv:StatusSoftColorConverter x:Key="StatusSoft" />
             <conv:StatusIconConverter x:Key="StatusIcon" />
             <conv:HexColorConverter x:Key="Hex" />
