@@ -32,3 +32,16 @@ jobs:
           dotnet-version: 9.0.x
       - run: dotnet test tests/Copit.Core.Tests/Copit.Core.Tests.csproj
       - run: dotnet test tests/Copit.Plugins.Tests/Copit.Plugins.Tests.csproj
+
+  # Die MAUI-App lässt sich nur unter Windows bauen – so fallen Fehler schon im PR auf, nicht erst beim Release.
+  app-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: MAUI-Workload
+        run: dotnet workload install maui-windows
+      - name: App bauen
+        run: dotnet build src/Copit/Copit.csproj -c Release -f net9.0-windows10.0.19041.0

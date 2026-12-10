@@ -50,6 +50,20 @@ public class JiraIssue
     /// <summary>Hinweis zur Projekt-Zuordnung bei geteiltem Epic (z. B. „nicht zugeordnet“), nur zur Anzeige.</summary>
     public string ScopeNote { get; set; } = "";
     public bool HasScopeNote => ScopeNote.Length > 0;
+    /// <summary>Git-Stand im Repo des Projekts (Branch, offen, im Hauptbranch), nur zur Anzeige.</summary>
+    public Copit.Core.Services.TicketGitInfo Git { get; set; } = Copit.Core.Services.TicketGitInfo.Empty;
+    public bool HasGit => Git.State != Copit.Core.Services.TicketGitState.None;
+    public string GitIcon => Git.State is Copit.Core.Services.TicketGitState.Merged or Copit.Core.Services.TicketGitState.MergedWithNew ? "merge" : "branch";
+    /// <summary>Farbe als Ressourcen-Schlüssel (Green, Cyan, Amber, Muted).</summary>
+    public string GitColorKey => Git.State switch
+    {
+        Copit.Core.Services.TicketGitState.Merged => "Green",
+        Copit.Core.Services.TicketGitState.MergedWithNew => "Amber",
+        Copit.Core.Services.TicketGitState.Open => "Cyan",
+        _ => "Muted",
+    };
+    public string GitText => Git.Text;
+    public string GitTooltip => Git.Tooltip;
     public string Summary { get; set; } = "";
     public string Status { get; set; } = "";
     public string StatusCategory { get; set; } = "";

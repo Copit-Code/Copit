@@ -35,7 +35,13 @@
                             </Label.FormattedText>
                         </Label>
                     </Grid>
-                    <Label Text="{Binding Status}" FontSize="10.5" TextColor="{StaticResource Muted}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Text="{Binding Status}" FontSize="10.5" TextColor="{StaticResource Muted}" VerticalOptions="Center" />
+                        <HorizontalStackLayout Grid.Column="1" Spacing="4" IsVisible="{Binding HasGit}" ToolTipProperties.Text="{Binding GitTooltip}" VerticalOptions="Center">
+                            <c:Icon Name="{Binding GitIcon}" Color="{Binding GitColorKey, Converter={StaticResource ResColor}}" Size="13" VerticalOptions="Center" />
+                            <Label Text="{Binding GitText}" FontSize="10.5" TextColor="{Binding GitColorKey, Converter={StaticResource ResColor}}" VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                    </Grid>
                     <Label Text="{Binding ScopeNote}" IsVisible="{Binding HasScopeNote}" FontSize="10.5" TextColor="{StaticResource Amber}" />
                 </VerticalStackLayout>
             </Border>
