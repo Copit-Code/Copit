@@ -82,6 +82,13 @@ public static class StatusPalette
         Application.Current!.Resources.TryGetValue(key, out var v) && v is Color c ? c : Colors.Gray;
 }
 
+/// <summary>Ressourcen-Schlüssel („Green“, „Cyan“ …) → Farbe.</summary>
+public class ResourceColorConverter : IValueConverter
+{
+    public object Convert(object? v, Type t, object? p, CultureInfo c) => StatusPalette.Get(v?.ToString() ?? "Muted");
+    public object ConvertBack(object? v, Type t, object? p, CultureInfo c) => throw new NotSupportedException();
+}
+
 public class StatusColorConverter : IValueConverter
 {
     public object Convert(object? v, Type t, object? p, CultureInfo c) => StatusPalette.Get(StatusPalette.Key(v?.ToString()));

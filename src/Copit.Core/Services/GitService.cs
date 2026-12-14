@@ -125,6 +125,17 @@ public class GitService
     public Task<string> CheckoutAsync(string dir, string branch, CancellationToken ct = default) => OutAsync(dir, ct, "checkout", branch);
     public Task<string> CreateBranchAsync(string dir, string branch, CancellationToken ct = default) => OutAsync(dir, ct, "checkout", "-b", branch);
     public Task<string> FetchAsync(string dir, CancellationToken ct = default) => OutAsync(dir, ct, "fetch", "--prune");
+
+    /// <summary>Fetch im Hintergrund: ohne Passwort-Abfrage (Terminal und Credential-Manager), mit Zeitlimit. Fehler werden ignoriert.</summary>
+    public async Task<bool> FetchQuietAsync(string dir, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(30));
+        var all = new List<string>(Git.PrefixArgs) { "-c", "credential.interactive=never", "fetch", "--prune", "--quiet" };
+        var env = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never", ["GIT_ASKPASS"] = "" , ["SSH_ASKPASS"] = "" };
+        try { return (await ProcessRunner.RunAsync(Git.FileName, all, dir, env: env, ct: cts.Token)).Ok; }
+        catch (Exception) when (!ct.IsCancellationRequested) { return false; }
+    }
     public Task<string> PullAsync(string dir, CancellationToken ct = default) => OutAsync(dir, ct, "pull", "--rebase", "--autostash");
 
     public async Task<string> CommitAllAsync(string dir, string message, CancellationToken ct = default)

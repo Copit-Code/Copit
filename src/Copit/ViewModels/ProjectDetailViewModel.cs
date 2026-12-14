@@ -48,6 +48,9 @@ public partial class ProjectDetailViewModel : ObservableObject, IActivatable
     private readonly SettingsService _settings;
     private List<JiraIssue> _all = [];
     private readonly TicketScopeService _scope;
+    private readonly TicketChangesService _changes;
+    private static readonly Dictionary<string, DateTime> _lastFetch = new(StringComparer.OrdinalIgnoreCase);
+    private int _gitGen;
     private ScopedTickets _scoped = ScopedTickets.All;
     private string? _myName;
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
@@ -125,9 +128,10 @@ public partial class ProjectDetailViewModel : ObservableObject, IActivatable
     public bool HasPipeline => PipelineStatus != null;
 
     public ProjectDetailViewModel(DataService data, ConnectionHub hub, NavigationService nav, SessionStore store, SessionManager sessions,
-        AssistService assist, ToastService toast, GitService git, SettingsService settings, TimeBookingService time, TicketScopeService scope)
+        AssistService assist, ToastService toast, GitService git, SettingsService settings, TimeBookingService time, TicketScopeService scope,
+        TicketChangesService changes)
     {
-        _time = time; _scope = scope;
+        _time = time; _scope = scope; _changes = changes;
         _data = data; _hub = hub; _nav = nav; _store = store; _sessions = sessions; _assist = assist; _toast = toast; _git = git; _settings = settings;
         Editor = new ProjectEditor(git, hub);
         Editor.Saved += async p =>
@@ -170,7 +174,7 @@ public partial class ProjectDetailViewModel : ObservableObject, IActivatable
         LoadNotes();
         LoadSessions();
         if (changed || _all.Count == 0) { Tab = "tickets"; _ = LoadAsync(); }
-        else _ = LoadGitAsync();
+        else { _ = LoadGitAsync(); _ = LoadTicketGitAsync(); }
     }
 
     [RelayCommand]
@@ -186,6 +190,7 @@ public partial class ProjectDetailViewModel : ObservableObject, IActivatable
             Epic = await jira.GetIssueAsync(Project.EpicKey);
             _all = await jira.GetEpicIssuesAsync(Project.EpicKey);
             await RescopeAsync();
+            _ = LoadTicketGitAsync();
             var own = _all.Where(i => _scoped.Of(i.Key) != TicketOwner.Other).ToList();
             var done = own.Count(i => i.Bucket == IssueBucket.Done);
             DoneFraction = own.Count > 0 ? done / (double)own.Count : 0;
@@ -211,6 +216,34 @@ public partial class ProjectDetailViewModel : ObservableObject, IActivatable
                 PipelineStatus = (await _hub.GitLab.GetPipelinesAsync(p.GitLabProject, st.Branch, 1)).FirstOrDefault()?.Status;
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Git-Stand je Ticket (Branch, offene Commits, im Hauptbranch) für die Karten. Erst aus den lokalen Refs,
+    /// dann nach einem stillen Fetch (höchstens alle 5 Minuten pro Repo) noch einmal.
+    /// </summary>
+    private async Task LoadTicketGitAsync()
+    {
+        var p = Project;
+        if (p == null || !GitService.IsRepo(p.SourceFolder) || _all.Count == 0) return;
+        var gen = ++_gitGen;
+        async Task ApplyAsync()
+        {
+            var states = await _changes.GitStatesAsync(p.SourceFolder);
+            if (gen != _gitGen || Project?.Id != p.Id) return;
+            foreach (var i in _all) i.Git = states.TryGetValue(i.Key, out var g) ? g : TicketGitInfo.Empty;
+            ApplyFilter();
+        }
+        try
+        {
+            await ApplyAsync();
+            bool due;
+            lock (_lastFetch) due = !_lastFetch.TryGetValue(p.SourceFolder, out var at) || DateTime.Now - at > TimeSpan.FromMinutes(5);
+            if (!due) return;
+            lock (_lastFetch) _lastFetch[p.SourceFolder] = DateTime.Now;
+            if (await _git.FetchQuietAsync(p.SourceFolder)) await ApplyAsync();
+        }
+        catch { /* Git-Anzeige ist optional */ }
     }
 
     /// <summary>Abgrenzung bei geteiltem Epic neu berechnen (Jira-Filter, Code im Repo, manuelle Zuordnung).</summary>

@@ -94,4 +94,51 @@ public class TicketChangesTests
         Assert.Contains(sums, s => s.Ticket == "SHOP-1" && s.Commits >= 1);
         Assert.Contains(sums, s => s.Ticket == "SHOP-12");
     }
+
+    [Fact]
+    public async Task TicketGitStatesShowBranchesAndMerges()
+    {
+        var repo = Directory.CreateTempSubdirectory("copit-gs").FullName;
+        async Task Commit(string file, string msg) { File.WriteAllText(Path.Combine(repo, file), msg + "\n"); await Git(repo, "add", "."); await Git(repo, "commit", "-q", "-m", msg); }
+        await Git(repo, "init", "-q", "-b", "main");
+        await Commit("start.txt", "Start");
+        // GS-1: Branch mit offenem Commit
+        await Git(repo, "checkout", "-q", "-b", "feature/GS-1-login");
+        await Commit("a.txt", "Login-Seite");
+        // GS-2: Branch mit Merge-Commit gemergt
+        await Git(repo, "checkout", "-q", "main");
+        await Git(repo, "checkout", "-q", "-b", "feature/GS-2");
+        await Commit("b.txt", "Export");
+        await Git(repo, "checkout", "-q", "main");
+        await Git(repo, "merge", "-q", "--no-ff", "-m", "Merge branch 'feature/GS-2' into main", "feature/GS-2");
+        // GS-3: squash direkt auf main, kein Branch mehr
+        await Commit("c.txt", "GS-3: Import (squash)");
+        // GS-4: Branch ohne Commits
+        await Git(repo, "branch", "bugfix/GS-4");
+        // GS-5: gemergt, danach neuer Commit auf dem Branch
+        await Git(repo, "checkout", "-q", "-b", "feature/GS-5");
+        await Commit("d.txt", "Teil 1");
+        await Git(repo, "checkout", "-q", "main");
+        await Git(repo, "merge", "-q", "--no-ff", "-m", "Merge branch 'feature/GS-5'", "feature/GS-5");
+        await Git(repo, "checkout", "-q", "feature/GS-5");
+        await Commit("e.txt", "Teil 2");
+        await Git(repo, "checkout", "-q", "main");
+
+        var states = await new TicketChangesService(new GitService()).GitStatesAsync(repo);
+        Assert.Equal(TicketGitState.Open, states["GS-1"].State);
+        Assert.Equal(1, states["GS-1"].Ahead);
+        Assert.Equal(["feature/GS-1-login"], states["GS-1"].Branches);
+        Assert.Equal(TicketGitState.Merged, states["GS-2"].State);
+        Assert.Equal(TicketGitState.Merged, states["GS-3"].State);
+        Assert.Empty(states["GS-3"].Branches);
+        Assert.Equal(TicketGitState.BranchEmpty, states["GS-4"].State);
+        Assert.Equal(TicketGitState.MergedWithNew, states["GS-5"].State);
+        Assert.False(states.ContainsKey("GS-9"));
+        Assert.Equal("in main", states["GS-2"].Text);
+        Assert.Equal("Branch · 1 Commit offen", states["GS-1"].Text);
+
+        var issue = new JiraIssue { Key = "GS-2", Git = states["GS-2"] };
+        Assert.Equal(("merge", "Green", true), (issue.GitIcon, issue.GitColorKey, issue.HasGit));
+        Assert.False(new JiraIssue { Key = "GS-9" }.HasGit);
+    }
 }
