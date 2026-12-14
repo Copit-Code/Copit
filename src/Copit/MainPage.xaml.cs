@@ -17,6 +17,7 @@ public partial class MainPage : ContentPage
     private static readonly (string Route, string Icon, string Label, bool Bottom)[] NavItems =
     [
         (Routes.Home, "home", "Cockpit", false),
+        (Routes.Todo, "alert", "Zu tun", false),
         (Routes.Time, "calendar", "Zeitbuchung", false),
         (Routes.Knowledge, "note", "Wissen", false),
         (Routes.Board, "list", "Agents", false),
@@ -235,6 +236,7 @@ public partial class MainPage : ContentPage
             Routes.Extensions => _sp.GetRequiredService<ExtensionsView>(),
             Routes.Changes => _sp.GetRequiredService<ChangesView>(),
             Routes.Knowledge => _sp.GetRequiredService<KnowledgeView>(),
+            Routes.Todo => _sp.GetRequiredService<TodoView>(),
             Routes.Obsidian => _sp.GetRequiredService<ObsidianView>(),
             Routes.Plugins => _sp.GetRequiredService<PluginsView>(),
             _ => _sp.GetRequiredService<SettingsView>(),

@@ -33,6 +33,7 @@ public static class Routes
     public const string Extensions = "extensions";
     public const string Changes = "changes";
     public const string Knowledge = "knowledge";
+    public const string Todo = "todo";
     public const string Obsidian = "obsidian";
     public const string Plugins = "plugins";
 }
