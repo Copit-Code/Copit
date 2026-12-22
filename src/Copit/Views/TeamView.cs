@@ -124,7 +124,7 @@ public class TeamView : ContentView, IActivatable
         var project = _teams.ChatProject(team);
         var head = Row(
             (Stack(2, Text("Team-Chat", 14, "Text", true),
-                Wrap($"Ideen, Fixes, kurze Fragen. @Name spricht jemanden direkt an, @alle das ganze Team – ohne @ antwortet {team.Lead?.Name ?? "der Leiter"}.", 11.5, "Muted")), Star),
+                Wrap($"Ideen, Fixes, kurze Fragen. @Name spricht jemanden direkt an – ohne @ antwortet {team.Lead?.Name ?? "der Leiter"} und gibt an die zuständige Person weiter.", 11.5, "Muted")), Star),
             (Stack(2, Caption("Code aus Projekt"), projects.Count == 0 ? Text("kein Projekt", 12, "Muted")
                 : Pick(projects.Select(p => p.Name).ToList(), Math.Max(0, projects.FindIndex(p => p.Id == project?.Id)), i =>
                 {
@@ -139,7 +139,6 @@ public class TeamView : ContentView, IActivatable
         var mentions = HStack(6, Caption("Ansprechen:"));
         foreach (var m in team.Members)
             mentions.Add(Chip("@" + m.Name, () => Mention(m.Name)));
-        mentions.Add(Chip("@alle", () => Mention("alle")));
 
         _chatInput = new Entry
         {
@@ -189,7 +188,7 @@ public class TeamView : ContentView, IActivatable
 
         _chatList.Children.Clear();
         if (chat.Count == 0)
-            _chatList.Add(Wrap($"Noch still hier. Frag zum Beispiel: „@{team.Workers.FirstOrDefault()?.Name ?? "Ben"} was hältst du von …?“ oder „@alle Ideen, wie wir … schneller machen?“", 12.5, "Muted"));
+            _chatList.Add(Wrap($"Noch still hier. Frag zum Beispiel: „@{team.Workers.FirstOrDefault()?.Name ?? "Ben"} was hältst du von …?“ oder einfach „Ideen, wie wir … schneller machen?“", 12.5, "Muted"));
         DateTime? lastDay = null;
         foreach (var m in chat.TakeLast(150))
         {
