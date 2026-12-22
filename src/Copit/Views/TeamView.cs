@@ -353,7 +353,7 @@ public class TeamView : ContentView, IActivatable
         };
         var avatarBox = new Grid { WidthRequest = 50, HeightRequest = 50, Children = { avatar, badge } };
 
-        var provider = $"{(m.Provider?.ToString() ?? "Standard")}{(m.Model.Length > 0 ? " · " + m.Model : "")} · {TeamProtocol.ModeText(m.Mode)}";
+        var provider = $"{(m.Provider?.ToString() ?? "Standard")}{(m.Model.Length > 0 ? " · " + m.Model : "")} · {TeamProtocol.ModeText(m.Mode)}{(m.AllowShell && m.Mode is AgentMode.Edit or AgentMode.Auto ? " · Terminal" : "")}";
         var body = Stack(6,
             Row((avatarBox, Px(58)), (Stack(1, Text(m.Name, 14, "Text", true), Text(m.Role, 11.5, "Muted")), Star)),
             Text(provider, 11, "Text2"),
@@ -513,6 +513,7 @@ public class TeamView : ContentView, IActivatable
         string name = member.Name, role = member.Role, instr = member.Instructions, model = member.Model, color = member.Color, icon = member.Icon;
         var provider = member.Provider;
         var mode = member.Mode;
+        var shell = member.AllowShell;
         var isLead = member == team.Lead;
         var presets = TeamRoles.All.ToList();
         var form = new VerticalStackLayout { Spacing = 12 };
@@ -541,6 +542,9 @@ public class TeamView : ContentView, IActivatable
                 (Stack(4, Caption("Modell"), Input(model, "Standard", v => model = v)), Star)));
             form.Add(Stack(4, Caption("Modus"), Seg([("Ask", "Nur lesen"), ("Plan", "Planen"), ("Edit", "Ändern"), ("Auto", "Selbstständig")], mode.ToString(),
                 k => { mode = Enum.Parse<AgentMode>(k); Build(); })));
+            if (mode is AgentMode.Edit or AgentMode.Auto)
+                form.Add(Row((Toggle(shell, v => { shell = v; }), Auto), (Stack(2, Text("Terminal-Befehle erlauben", 12.5, "Text", true),
+                    Wrap("Bauen, testen, git usw. ohne Rückfrage – sonst werden solche Befehle im Chat und bei Aufträgen abgelehnt. Lesende git-Befehle (status, diff, log) sind immer erlaubt.", 11.5, "Muted")), Star)));
             var swatches = HStack(6);
             foreach (var hex in Palette.Prepend(""))
             {
@@ -578,6 +582,7 @@ public class TeamView : ContentView, IActivatable
                 member.Provider = provider;
                 member.Model = model.Trim();
                 member.Mode = mode;
+                member.AllowShell = shell;
                 member.Color = color;
                 member.Icon = icon;
                 if (isNew) team.Members.Add(member);

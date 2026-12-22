@@ -36,6 +36,8 @@ public class TeamMember
     public string Model { get; set; } = "";
     public AgentMode Mode { get; set; } = AgentMode.Edit;
     public bool IsLead { get; set; }
+    /// <summary>Terminal-Befehle (bauen, testen, git …) ohne Rückfrage erlauben – wirkt nur in den Modi „ändern“ und „selbstständig“.</summary>
+    public bool AllowShell { get; set; } = true;
     /// <summary>Farbe des Avatars (#RRGGBB), leer = aus dem Namen.</summary>
     public string Color { get; set; } = "";
     public string Icon { get; set; } = "";
