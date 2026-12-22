@@ -709,7 +709,9 @@ public partial class SessionHost : ObservableObject
             parts.Add($"Du arbeitest im Projekt \"{p.Name}\" (Jira-Epic {p.EpicKey}{(string.IsNullOrEmpty(p.GitLabProject) ? "" : ", GitLab " + p.GitLabProject)}).");
             if (!string.IsNullOrWhiteSpace(p.Instructions)) parts.Add(p.Instructions);
         }
-        parts.Add(Session.Mode == AgentMode.Auto ? QuestionParser.AutoInstructions : QuestionParser.Instructions);
+        if (!string.IsNullOrWhiteSpace(Session.RolePrompt)) parts.Add(Session.RolePrompt);
+        // Team-Mitglieder fragen nicht den Nutzer, sondern melden dem Leiter
+        parts.Add(Session.Mode == AgentMode.Auto || Session.IsTeamMember ? QuestionParser.AutoInstructions : QuestionParser.Instructions);
         if (Session.Sandbox)
             parts.Add($"Du arbeitest in einer abgeschotteten Sandbox (Docker) im Ordner /work auf Branch {Session.Branch}. Es gibt kein Internet und keinen Zugriff auf interne Dienste – " +
                       "Paket-Downloads, API-Aufrufe und Pushes schlagen fehl, versuche sie nicht. Arbeite mit dem, was im Repo liegt. " +

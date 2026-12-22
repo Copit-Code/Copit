@@ -100,6 +100,7 @@ public static class MauiProgram
         s.AddSingleton<NavigationService>();
         s.AddSingleton<ToastService>();
         s.AddSingleton<SessionManager>();
+        s.AddSingleton<TeamService>();
         s.AddTransient<GitPanelViewModel>();
         // ViewModels
         s.AddSingleton<ShellViewModel>();
@@ -128,6 +129,7 @@ public static class MauiProgram
         s.AddSingleton<ChangesView>();
         s.AddSingleton<KnowledgeView>();
         s.AddSingleton<TodoView>();
+        s.AddSingleton<TeamView>();
         s.AddSingleton<ObsidianView>();
         s.AddSingleton<PluginsView>();
         s.AddSingleton<ExtensionsView>();
