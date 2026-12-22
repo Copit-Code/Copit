@@ -166,6 +166,146 @@ public class TeamService
         finally { Changed?.Invoke(); }
     }
 
+    // ================================================================ Team-Chat
+
+    private readonly Dictionary<string, HashSet<string>> _typing = [];
+    private readonly Dictionary<string, SemaphoreSlim> _chatGates = [];
+
+    /// <summary>Im Team-Chat hat sich etwas getan (Team-ID).</summary>
+    public event Action<string>? ChatChanged;
+
+    public List<TeamChatMessage> Chat(string teamId)
+    {
+        var chats = _data.Teams.Value.Chats;
+        if (!chats.TryGetValue(teamId, out var list)) chats[teamId] = list = [];
+        return list;
+    }
+
+    /// <summary>Mitglieder, die gerade schreiben.</summary>
+    public List<string> Typing(string teamId) { lock (_typing) return _typing.TryGetValue(teamId, out var t) ? [.. t] : []; }
+
+    public CopitProject? ChatProject(AgentTeam team) =>
+        _data.Projects.Value.Projects.FirstOrDefault(p => p.Id == team.ChatProjectId)
+        ?? _data.Projects.Value.Projects.OrderByDescending(p => p.LastOpened).FirstOrDefault();
+
+    public void ClearChat(AgentTeam team)
+    {
+        Chat(team.Id).Clear();
+        _data.Teams.Save();
+        ChatChanged?.Invoke(team.Id);
+    }
+
+    private void AddChat(AgentTeam team, TeamChatMessage m)
+    {
+        var list = Chat(team.Id);
+        lock (list)
+        {
+            list.Add(m);
+            if (list.Count > 400) list.RemoveRange(0, list.Count - 400);
+        }
+        _data.Teams.Save();
+        ChatChanged?.Invoke(team.Id);
+    }
+
+    private void SetTyping(string teamId, string memberId, bool on)
+    {
+        lock (_typing)
+        {
+            if (!_typing.TryGetValue(teamId, out var t)) _typing[teamId] = t = [];
+            if (on) t.Add(memberId); else t.Remove(memberId);
+        }
+        ChatChanged?.Invoke(teamId);
+    }
+
+    /// <summary>
+    /// Deine Nachricht in den Team-Chat. Es antworten die Erwähnten (@Name, @alle), sonst der Leiter.
+    /// Erwähnt ein Mitglied in seiner Antwort einen Kollegen, antwortet der auch (höchstens <see cref="TeamChatProtocol.MaxChain"/> Mal).
+    /// </summary>
+    public async Task PostAsync(AgentTeam team, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        AddChat(team, new TeamChatMessage { Text = text.Trim() });
+        var project = ChatProject(team);
+        if (project == null) { AddChat(team, new TeamChatMessage { MemberId = TeamChatMessage.System, Text = "Lege zuerst ein Projekt an – das Team braucht Code, über den es reden kann." }); return; }
+
+        SemaphoreSlim? gate;
+        lock (_chatGates) if (!_chatGates.TryGetValue(team.Id, out gate)) _chatGates[team.Id] = gate = new SemaphoreSlim(1, 1);
+        await gate.WaitAsync();
+        try
+        {
+            var queue = new Queue<TeamMember>(TeamChatProtocol.Recipients(text, team));
+            var answered = new HashSet<string>();
+            var chain = 0;
+            while (queue.Count > 0)
+            {
+                var m = queue.Dequeue();
+                if (!answered.Add(m.Id)) continue;
+                var reply = await ChatReplyAsync(team, m, project);
+                if (reply == null) continue;
+                AddChat(team, new TeamChatMessage { MemberId = m.Id, Text = reply });
+                foreach (var other in TeamChatProtocol.Mentions(reply, team).Members.Where(o => o != m && !answered.Contains(o.Id)))
+                    if (chain++ < TeamChatProtocol.MaxChain) queue.Enqueue(other);
+            }
+        }
+        finally { gate.Release(); }
+    }
+
+    private async Task<string?> ChatReplyAsync(AgentTeam team, TeamMember m, CopitProject project)
+    {
+        SetTyping(team.Id, m.Id, true);
+        try
+        {
+            var host = await ChatHostAsync(team, m, project);
+            if (host.IsRunning)
+            {
+                var done = new TaskCompletionSource();
+                void Finished() => done.TrySetResult();
+                host.RunFinished += Finished;
+                if (host.IsRunning) await done.Task;
+                host.RunFinished -= Finished;
+            }
+            host.Session.RolePrompt = TeamChatProtocol.RolePrompt(team, m);
+            List<TeamChatMessage> snapshot;
+            var list = Chat(team.Id);
+            lock (list) snapshot = [.. list];
+            var before = host.Messages.Count;
+            await MainThread.InvokeOnMainThreadAsync(() => host.SendAsync(TeamChatProtocol.Prompt(team, m, snapshot)));
+
+            var answer = TeamChatProtocol.Clean(host.Messages.Skip(before).LastOrDefault(x => x.IsAssistant && !x.IsSub)?.Text ?? "", m);
+            if (host.Denials.Count > 0)
+                answer += (answer.Length > 0 ? "\n\n" : "") + $"(Ich bräuchte eine Freigabe für {string.Join(", ", host.Denials.Select(d => d.ToolName).Distinct())} – öffne meinen Chat, um sie zu erteilen.)";
+            if (answer.Length == 0)
+            {
+                AddChat(team, new TeamChatMessage { MemberId = TeamChatMessage.System, Text = $"{m.Name} konnte nicht antworten{(host.Session.Error is { Length: > 0 } e ? ": " + e : ".")}" });
+                return null;
+            }
+            return answer;
+        }
+        catch (Exception e)
+        {
+            AddChat(team, new TeamChatMessage { MemberId = TeamChatMessage.System, Text = $"{m.Name} konnte nicht antworten: {e.Message}" });
+            return null;
+        }
+        finally { SetTyping(team.Id, m.Id, false); }
+    }
+
+    /// <summary>Chat-Session eines Mitglieds (pro Projekt eine, damit es den Faden behält).</summary>
+    public SessionHost? ChatHost(AgentTeam team, TeamMember m, CopitProject project) =>
+        _mgr.Agents.FirstOrDefault(x => x.TeamChat && x.TeamId == team.Id && x.MemberId == m.Id && x.ProjectId == project.Id) is { } s ? _mgr.Host(s) : null;
+
+    private async Task<SessionHost> ChatHostAsync(AgentTeam team, TeamMember m, CopitProject project)
+    {
+        if (ChatHost(team, m, project) is { } existing) return existing;
+        var h = await _mgr.CreateAgentAsync(project, $"Team-Chat · {m.Name}", null, null, m.Mode,
+            m.Provider ?? project.Provider ?? _settings.Settings.Ai.DefaultProvider, m.Model, worktree: false);
+        h.Session.TeamChat = true;
+        h.Session.TeamId = team.Id;
+        h.Session.MemberId = m.Id;
+        h.Session.RolePrompt = TeamChatProtocol.RolePrompt(team, m);
+        h.Save();
+        return h;
+    }
+
     /// <summary>Session des Mitglieds zu dieser Leiter-Session – wird über Runden wiederverwendet, damit es den Faden behält.</summary>
     private async Task<SessionHost> MemberHostAsync(AgentTeam team, SessionHost lead, TeamMember m)
     {

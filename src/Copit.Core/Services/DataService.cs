@@ -17,7 +17,13 @@ public class DaysData { public Dictionary<string, DayEntry> Days { get; set; } =
 public class AutomationsData { public List<Automation> Automations { get; set; } = []; public List<AutomationRun> Runs { get; set; } = []; public bool Seeded { get; set; } }
 public class LocalWorklogData { public List<JiraWorklog> Worklogs { get; set; } = []; }
 public class BudgetsData { public List<Budget> Budgets { get; set; } = []; }
-public class TeamsData { public List<AgentTeam> Teams { get; set; } = []; public bool Seeded { get; set; } }
+public class TeamsData
+{
+    public List<AgentTeam> Teams { get; set; } = [];
+    public bool Seeded { get; set; }
+    /// <summary>Team-Chat je Team-ID.</summary>
+    public Dictionary<string, List<TeamChatMessage>> Chats { get; set; } = [];
+}
 public class PromptsData { public List<PromptSnippet> Snippets { get; set; } = []; public bool Seeded { get; set; } }
 public class PromptSnippet { public string Id { get; set; } = Guid.NewGuid().ToString("N"); public string Title { get; set; } = ""; public string Text { get; set; } = ""; }
 

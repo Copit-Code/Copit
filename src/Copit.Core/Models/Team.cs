@@ -14,6 +14,8 @@ public class AgentTeam
     public bool Parallel { get; set; }
     /// <summary>Wie oft der Leiter hintereinander delegieren darf, bevor Copit anhält und dich fragt.</summary>
     public int MaxRounds { get; set; } = 6;
+    /// <summary>Projekt, in dessen Code der Team-Chat stattfindet (null = zuletzt geöffnetes).</summary>
+    public string? ChatProjectId { get; set; }
     public DateTime Created { get; set; } = DateTime.Now;
 
     public TeamMember? Lead => Members.FirstOrDefault(m => m.IsLead) ?? Members.FirstOrDefault();
@@ -92,4 +94,16 @@ public static class TeamRoles
             Create(All[5], "Rita"),
         ],
     };
+}
+
+/// <summary>Nachricht im Team-Chat. MemberId null = du, "system" = Hinweis von Copit.</summary>
+public class TeamChatMessage
+{
+    public const string System = "system";
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string? MemberId { get; set; }
+    public string Text { get; set; } = "";
+    public DateTime Time { get; set; } = DateTime.Now;
+    public bool IsUser => MemberId == null;
+    public bool IsSystem => MemberId == System;
 }

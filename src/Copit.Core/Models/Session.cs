@@ -116,8 +116,10 @@ public class ChatSession
     public string? TeamLeadSessionId { get; set; }
     /// <summary>Rollenbeschreibung, die als Teil des Systemprompts mitgeht.</summary>
     public string? RolePrompt { get; set; }
-    public bool IsTeamLead => TeamId != null && TeamLeadSessionId == null;
+    public bool IsTeamLead => TeamId != null && TeamLeadSessionId == null && !TeamChat;
     public bool IsTeamMember => TeamLeadSessionId != null;
+    /// <summary>Session eines Mitglieds im Team-Chat (Gruppenchat, nicht auf dem Board).</summary>
+    public bool TeamChat { get; set; }
 }
 
 public class ChatMessage
