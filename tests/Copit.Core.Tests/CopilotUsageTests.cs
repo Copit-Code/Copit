@@ -186,6 +186,7 @@ public class PushDefaultTests
     }
 }
 
+[Collection(GlobalStateCollection.Name)]
 public class CopilotUsageLooseTests
 {
     private static CopilotUsageParser Stderr(string output)
