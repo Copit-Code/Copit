@@ -104,6 +104,17 @@ public static partial class TeamProtocol
         return sb.ToString();
     }
 
+    /// <summary>Werkzeuge, die Copit für Team-Sessions verwaltet (werden bei jeder Nachricht neu gesetzt).</summary>
+    public static readonly string[] ManagedTools =
+        ["Bash", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git branch:*)"];
+
+    /// <summary>Freigaben für ein Mitglied: lesende git-Befehle immer, alle Terminal-Befehle bei „Terminal erlauben“ im Modus ändern/selbstständig.</summary>
+    public static List<string> AllowedTools(TeamMember m)
+    {
+        if (m.AllowShell && m.Mode is AgentMode.Edit or AgentMode.Auto) return ["Bash"];
+        return [.. ManagedTools.Skip(1)];
+    }
+
     public static string ModeText(AgentMode m) => m switch
     {
         AgentMode.Ask => "nur lesen",

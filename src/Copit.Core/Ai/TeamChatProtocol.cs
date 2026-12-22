@@ -122,3 +122,69 @@ public static partial class TeamChatProtocol
         return cut.TrimEnd() + " (mehr in meinem Chat)";
     }
 }
+
+/// <summary>
+/// Copilot CLI schreibt Werkzeug-Protokoll und Antwort als reinen Text (z. B. „✗ Shell Permission denied …“ mit
+/// eingerückten Befehlszeilen). Für Chat und Team-Ergebnisse brauchen wir nur die eigentliche Antwort – und welche Befehle abgelehnt wurden.
+/// </summary>
+public static partial class CopilotOutput
+{
+    private const string Denied = "Permission denied because no interactive user response";
+
+    [GeneratedRegex(@"^\s*(?:[✓✗✔✘●○•√⏺◐◑◒◓▶►]\s+\S|[/\\]\s+[A-Z][a-z]+\b)")]
+    private static partial Regex ToolLineRx();
+
+    public static (string Answer, List<string> DeniedCommands) Parse(string text)
+    {
+        var lines = (text ?? "").Replace("\r", "").Split('\n');
+        var keep = new List<string>();
+        var denied = new List<string>();
+        var inTool = false;
+        string? toolHeader = null;
+        var toolDenied = false;
+        string? firstDetail = null;
+
+        void CloseTool()
+        {
+            if (inTool && toolDenied)
+            {
+                var cmd = (firstDetail ?? toolHeader ?? "").Trim();
+                if (cmd.Length > 120) cmd = cmd[..120] + "…";
+                if (cmd.Length > 0 && !denied.Contains(cmd)) denied.Add(cmd);
+            }
+            inTool = false; toolHeader = null; toolDenied = false; firstDetail = null;
+        }
+
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd();
+            if (ToolLineRx().IsMatch(line))
+            {
+                CloseTool();
+                inTool = true;
+                toolHeader = line.Trim();
+                toolDenied = line.Contains(Denied, StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+            var indented = line.Length > 0 && (char.IsWhiteSpace(line[0]) || line[0] is '└' or '│' or '├');
+            if (inTool && (indented || line.Length == 0))
+            {
+                var t = line.Trim().TrimStart('└', '│', '├', '─', ' ');
+                if (t.Contains(Denied, StringComparison.OrdinalIgnoreCase)) toolDenied = true;
+                else if (t.Length > 0 && firstDetail == null) firstDetail = t;
+                continue;
+            }
+            if (line.Contains(Denied, StringComparison.OrdinalIgnoreCase)) continue;
+            CloseTool();
+            keep.Add(line);
+        }
+        CloseTool();
+        return (string.Join('\n', keep).Trim(), denied);
+    }
+
+    /// <summary>Kurzer Chat-Hinweis, wenn Befehle abgelehnt wurden.</summary>
+    public static string DeniedNote(IReadOnlyList<string> commands) =>
+        commands.Count == 0 ? "" :
+        $"Ich durfte {(commands.Count == 1 ? "diesen Befehl" : "diese Befehle")} nicht ausführen: {string.Join(", ", commands.Take(3).Select(c => $"`{c}`"))}. " +
+        "Schalte bei mir im Team-Editor „Terminal-Befehle erlauben“ ein (oder Modus „selbstständig“).";
+}

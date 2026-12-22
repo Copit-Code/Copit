@@ -143,19 +143,20 @@ public class TeamService
             Changed?.Invoke();
             await MainThread.InvokeOnMainThreadAsync(() => { Sync(host, m, lead.Project); return host.SendAsync($"Auftrag von {team.Lead?.Name ?? "deinem Teamleiter"}:\n\n{order.Task}"); });
 
-            var answer = host.Messages.Skip(before).LastOrDefault(x => x.IsAssistant && !x.IsSub)?.Text ?? "";
-            answer = QuestionParser.Extract(answer).CleanText;
+            var (rawAnswer, deniedCmds) = LastAnswer(host, before);
+            var answer = QuestionParser.Extract(rawAnswer).CleanText;
             var st = host.Session.Status switch
             {
                 AgentStatus.Failed => "fehlgeschlagen",
                 AgentStatus.NeedInput when host.Denials.Count > 0 => "wartet auf Freigabe",
                 AgentStatus.NeedInput => "hat Rückfragen",
                 _ when host.Session.Error == "Abgebrochen" => "abgebrochen",
+                _ when deniedCmds.Count > 0 => "teilweise – Befehle abgelehnt",
                 _ => "fertig",
             };
-            if (host.Denials.Count > 0)
-                answer += "\n\nNicht erlaubte Aktionen (der Nutzer muss sie in der Session des Mitglieds freigeben): " +
-                          string.Join(", ", host.Denials.Select(d => d.ToolName).Distinct());
+            if (deniedCmds.Count > 0)
+                answer += "\n\nNicht erlaubte Befehle (der Nutzer kann im Team-Editor „Terminal-Befehle erlauben“ einschalten): " +
+                          string.Join(", ", deniedCmds);
             if (host.Session.Error is { Length: > 0 } err && st != "fertig") answer += "\n\nFehler: " + err;
             return new TeamResult(m, st, answer);
         }
@@ -271,9 +272,10 @@ public class TeamService
             var before = host.Messages.Count;
             await MainThread.InvokeOnMainThreadAsync(() => { Sync(host, m, project); return host.SendAsync(TeamChatProtocol.Prompt(team, m, snapshot)); });
 
-            var answer = TeamChatProtocol.Clean(host.Messages.Skip(before).LastOrDefault(x => x.IsAssistant && !x.IsSub)?.Text ?? "", m);
-            if (host.Denials.Count > 0)
-                answer += (answer.Length > 0 ? "\n\n" : "") + $"(Ich bräuchte eine Freigabe für {string.Join(", ", host.Denials.Select(d => d.ToolName).Distinct())} – öffne meinen Chat, um sie zu erteilen.)";
+            var (raw, denied) = LastAnswer(host, before);
+            var answer = TeamChatProtocol.Clean(raw, m);
+            if (denied.Count > 0)
+                answer += (answer.Length > 0 ? "\n\n" : "") + CopilotOutput.DeniedNote(denied);
             if (answer.Length == 0)
             {
                 AddChat(team, new TeamChatMessage { MemberId = TeamChatMessage.System, Text = $"{m.Name} konnte nicht antworten{(host.Session.Error is { Length: > 0 } e ? ": " + e : ".")}" });
@@ -295,6 +297,17 @@ public class TeamService
         h.Mode = m.Mode;
         h.Provider = m.Provider ?? project?.Provider ?? _settings.Settings.Ai.DefaultProvider;
         h.Model = m.Model;
+        h.Session.AllowedTools.RemoveAll(t => TeamProtocol.ManagedTools.Contains(t));
+        h.Session.AllowedTools.AddRange(TeamProtocol.AllowedTools(m));
+    }
+
+    /// <summary>Letzte Antwort seit <paramref name="before"/> – bei Copilot ohne Werkzeug-Protokoll, plus abgelehnte Befehle.</summary>
+    private static (string Text, List<string> Denied) LastAnswer(SessionHost host, int before)
+    {
+        var raw = host.Messages.Skip(before).LastOrDefault(x => x.IsAssistant && !x.IsSub)?.Text ?? "";
+        if (host.Provider != AiProvider.Copilot) return (raw, [.. host.Denials.Select(d => d.ToolName).Distinct()]);
+        var (answer, denied) = CopilotOutput.Parse(raw);
+        return (answer, denied);
     }
 
     /// <summary>Chat-Session eines Mitglieds (pro Projekt eine, damit es den Faden behält).</summary>
