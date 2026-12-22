@@ -21,6 +21,7 @@ public partial class MainPage : ContentPage
         (Routes.Time, "calendar", "Zeitbuchung", false),
         (Routes.Knowledge, "note", "Wissen", false),
         (Routes.Board, "list", "Agents", false),
+        (Routes.Team, "users", "Team", false),
         (Routes.Changes, "diff", "Änderungen", false),
         (Routes.Session, "chat", "Session", false),
         (Routes.Activity, "activity", "Activity", false),
@@ -37,7 +38,7 @@ public partial class MainPage : ContentPage
     ];
 
     public MainPage(IServiceProvider sp, NavigationService nav, ToastService toasts, ShellViewModel shell,
-        AutomationService automations, DataService data)
+        AutomationService automations, DataService data, TeamService teams)
     {
         _sp = sp; _nav = nav;
         InitializeComponent();
@@ -237,6 +238,7 @@ public partial class MainPage : ContentPage
             Routes.Changes => _sp.GetRequiredService<ChangesView>(),
             Routes.Knowledge => _sp.GetRequiredService<KnowledgeView>(),
             Routes.Todo => _sp.GetRequiredService<TodoView>(),
+            Routes.Team => _sp.GetRequiredService<TeamView>(),
             Routes.Obsidian => _sp.GetRequiredService<ObsidianView>(),
             Routes.Plugins => _sp.GetRequiredService<PluginsView>(),
             _ => _sp.GetRequiredService<SettingsView>(),

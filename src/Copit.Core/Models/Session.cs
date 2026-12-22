@@ -106,6 +106,18 @@ public class ChatSession
     public string? Error { get; set; }
     public string? Summary { get; set; }
     public List<AgentRun> Runs { get; set; } = [];
+
+    // ---- Team
+    /// <summary>Team, zu dem diese Session gehört (Leiter oder Mitglied).</summary>
+    public string? TeamId { get; set; }
+    /// <summary>Mitglied des Teams, das diese Session ist.</summary>
+    public string? MemberId { get; set; }
+    /// <summary>Bei Mitgliedern: Session des Leiters, der den Auftrag vergeben hat.</summary>
+    public string? TeamLeadSessionId { get; set; }
+    /// <summary>Rollenbeschreibung, die als Teil des Systemprompts mitgeht.</summary>
+    public string? RolePrompt { get; set; }
+    public bool IsTeamLead => TeamId != null && TeamLeadSessionId == null;
+    public bool IsTeamMember => TeamLeadSessionId != null;
 }
 
 public class ChatMessage

@@ -104,6 +104,11 @@ Copit zeigt zu jedem Agent, wie weit das Ticket geliefert ist: **Commit → Push
   - Projekte verschiebst du per Drag & Drop, über „In Ordner…“ oder im Editor.
   - Die Seitenleiste ist gruppiert, sobald Ordner existieren.
 - **Mehrere Projekte in einem Epic:** Im Projekt-Editor unter „Ticket-Filter“ eine Jira-Component, ein Label oder JQL eintragen. Das Projekt zeigt dann nur passende Tickets, neue Tickets bekommen Component und Label automatisch. Ohne Filter ordnet Copit über Commits und Branches im Repo zu, manuell über Ticket → „Projekt zuordnen…“. Nicht zugeordnete Tickets sind markiert und lassen sich ausblenden.
+- **Team** (Menüpunkt unter „Agents“):
+  - Eigene Agents als Team mit Rollen zusammenstellen: Leiter plus Mitglieder, je mit Rolle, Rollenbeschreibung, Anbieter, Modell, Modus und Farbe. Rollen-Vorlagen: Architekt, Entwickler, Frontend, Tester, Reviewer, Doku, DevOps.
+  - Organigramm mit Live-Status pro Mitglied (bereit, arbeitet, fertig, braucht dich, Fehler) und dem aktuellen Auftrag.
+  - „Mit dem Leiter sprechen“ startet ein Gespräch in einem Projekt. Der Leiter vergibt Aufträge als `<auftrag an="Name">…</auftrag>`. Copit führt sie mit den Mitgliedern aus, nacheinander oder parallel, und gibt die Ergebnisse als `<ergebnis von="Name">…</ergebnis>` zurück, bis der Leiter dir antwortet. Funktioniert mit Claude und Copilot.
+  - Jedes Mitglied hat pro Gespräch eine eigene Session (sichtbar auch auf dem Agents-Board) und arbeitet im Ordner des Projekts. Nach einer einstellbaren Zahl von Runden ohne deine Rückmeldung hält das Team an.
 - **Zu tun** (Menüpunkt unter dem Cockpit): pro Projekt nur, was gerade Aufmerksamkeit braucht – rote Pipelines (eigener Branch, main, eigene MRs), Agents, die auf dich warten, nicht committete oder nicht gepushte Änderungen, Review-Anfragen, mergebare MRs, Tickets deren Jira-Status nicht zum Git-Stand passt (erledigt, aber nicht gemergt bzw. gemergt, aber noch offen). Projekte mit Handlungsbedarf stehen oben, ruhige eingeklappt unten. Ein Klick öffnet Agent, MR, Ticket oder Projekt.
 - **Projektseite:**
   - Ticket-Board des Epics, Notizen und Sessions.
