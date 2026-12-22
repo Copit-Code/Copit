@@ -4,6 +4,11 @@ using Copit.Core.Services;
 namespace Copit.Core.Tests;
 
 /// <summary>Copilot-CLI-Sessions außerhalb von Copit (~/.copilot/session-state/&lt;id&gt;/events.jsonl).</summary>
+/// <summary>Tests, die globale Zustände wie <see cref="Copit.Core.Models.AgentRun.CopilotPrices"/> setzen, laufen nicht parallel zu anderen.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public class GlobalStateCollection { public const string Name = "Globaler Zustand"; }
+
+[Collection(GlobalStateCollection.Name)]
 public class CopilotSessionTests
 {
     private static string Ts(DateTime local) => local.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ");

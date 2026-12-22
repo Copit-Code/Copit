@@ -141,7 +141,7 @@ public class TeamService
             host.Session.Error = null;
             var before = host.Messages.Count;
             Changed?.Invoke();
-            await MainThread.InvokeOnMainThreadAsync(() => host.SendAsync($"Auftrag von {team.Lead?.Name ?? "deinem Teamleiter"}:\n\n{order.Task}"));
+            await MainThread.InvokeOnMainThreadAsync(() => { Sync(host, m, lead.Project); return host.SendAsync($"Auftrag von {team.Lead?.Name ?? "deinem Teamleiter"}:\n\n{order.Task}"); });
 
             var answer = host.Messages.Skip(before).LastOrDefault(x => x.IsAssistant && !x.IsSub)?.Text ?? "";
             answer = QuestionParser.Extract(answer).CleanText;
@@ -269,7 +269,7 @@ public class TeamService
             var list = Chat(team.Id);
             lock (list) snapshot = [.. list];
             var before = host.Messages.Count;
-            await MainThread.InvokeOnMainThreadAsync(() => host.SendAsync(TeamChatProtocol.Prompt(team, m, snapshot)));
+            await MainThread.InvokeOnMainThreadAsync(() => { Sync(host, m, project); return host.SendAsync(TeamChatProtocol.Prompt(team, m, snapshot)); });
 
             var answer = TeamChatProtocol.Clean(host.Messages.Skip(before).LastOrDefault(x => x.IsAssistant && !x.IsSub)?.Text ?? "", m);
             if (host.Denials.Count > 0)
@@ -287,6 +287,14 @@ public class TeamService
             return null;
         }
         finally { SetTyping(team.Id, m.Id, false); }
+    }
+
+    /// <summary>Modus, Anbieter und Modell der Session an das Mitglied angleichen (es kann seit dem Anlegen geändert worden sein).</summary>
+    private void Sync(SessionHost h, TeamMember m, CopitProject? project)
+    {
+        h.Mode = m.Mode;
+        h.Provider = m.Provider ?? project?.Provider ?? _settings.Settings.Ai.DefaultProvider;
+        h.Model = m.Model;
     }
 
     /// <summary>Chat-Session eines Mitglieds (pro Projekt eine, damit es den Faden behält).</summary>
