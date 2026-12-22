@@ -49,8 +49,18 @@ public class TeamChatTests
         var t = Team();
         var rp = TeamChatProtocol.RolePrompt(t, t.Members[1]);
         Assert.Contains("Du bist Ben, Entwickler im Team „Dev-Team“", rp);
-        Assert.Contains("- @Lea (Teamleiter)", rp);
-        Assert.Contains("- @Tom (Tester)", rp);
+        Assert.Contains("- @Lea (Teamleiter, nur lesen)", rp);
+        Assert.Contains("- @Tom (Tester, darf Code ändern)", rp);
+        Assert.Contains("Du darfst im Code Dateien ändern.", rp);
+
+        // Leiterin im Modus „nur lesen“: soll an jemanden übergeben, der ändern darf, statt abzulehnen
+        var lea = TeamChatProtocol.RolePrompt(t, t.Lead!);
+        Assert.Contains("KEINE Dateien ändern", lea);
+        Assert.Contains("hol einen Kollegen, der ändern darf (@Ben, @Tom)", lea);
+
+        // Niemand darf ändern → konkreten Fix beschreiben und auf den Modus hinweisen
+        foreach (var m in t.Members) m.Mode = AgentMode.Ask;
+        Assert.Contains("Modus „ändern“", TeamChatProtocol.RolePrompt(t, t.Lead!));
         Assert.DoesNotContain("- @Ben", rp);
         Assert.Equal("Mach ich.", TeamChatProtocol.Clean("Ben: Mach ich.", t.Members[1]));
         Assert.Equal("Ok", TeamChatProtocol.Clean("**Ben:** Ok\n<auftrag an=\"Tom\">x</auftrag>", t.Members[1]));

@@ -52,13 +52,20 @@ public static partial class TeamChatProtocol
         var lead = member == team.Lead;
         sb.Append($"Du bist {member.Name}, {(lead ? "Teamleiter" : member.Role)} im Team „{team.Name}“. Du bist im Team-Chat mit dem Nutzer und deinen Kollegen:\n");
         foreach (var m in team.Members.Where(m => m != member))
-            sb.Append($"- @{m.Name} ({(m == team.Lead ? "Teamleiter" : m.Role)})\n");
+            sb.Append($"- @{m.Name} ({(m == team.Lead ? "Teamleiter" : m.Role)}, {(CanEdit(m) ? "darf Code ändern" : "nur lesen")})\n");
+        var editors = team.Members.Where(m => m != member && CanEdit(m)).Select(m => "@" + m.Name).ToList();
+        sb.Append(CanEdit(member)
+            ? "Du darfst im Code Dateien ändern.\n"
+            : $"Du selbst kannst im Chat KEINE Dateien ändern (Modus {TeamProtocol.ModeText(member.Mode)}). " +
+              (editors.Count > 0
+                ? $"Soll etwas gefixt oder umgesetzt werden, sag nicht, dass es nicht geht – hol einen Kollegen, der ändern darf ({string.Join(", ", editors)}), mit @Name dazu und schreib in einem Satz, was zu tun ist.\n"
+                : "Soll etwas geändert werden, beschreib den Fix konkret (Datei, Stelle, Änderung) und sag dem Nutzer, dass er einem Mitglied im Team-Editor den Modus „ändern“ geben kann.\n"));
         if (!string.IsNullOrWhiteSpace(member.Instructions)) sb.Append(member.Instructions.Trim()).Append('\n');
         sb.Append("""
             Regeln für den Chat:
             - Schreib wie in einem Team-Chat: kurz, direkt, auf Deutsch, ohne Floskeln und ohne Überschriften. Meist reichen 1–5 Sätze.
             - Ideen, Meinungen, Einschätzungen: gern, ehrlich und konkret zum Code des Projekts. Schau bei Bedarf in den Code, bevor du antwortest.
-            - Wirst du gebeten, etwas zu fixen oder umzusetzen, und dein Modus erlaubt Änderungen: mach es direkt und schreib danach kurz, was du geändert hast.
+            - Wirst du gebeten, etwas zu fixen oder umzusetzen, und du darfst ändern: mach es direkt und schreib danach kurz, was du geändert hast.
             - Brauchst du einen Kollegen, sprich ihn mit @Name an – sparsam, nur wenn es wirklich hilft.
             - Beginne deine Antwort nicht mit deinem Namen. Keine <auftrag>- oder <rueckfrage>-Blöcke.
             """);
@@ -81,6 +88,9 @@ public static partial class TeamChatProtocol
         sb.Append($"Antworte jetzt als {member.Name} im Chat.");
         return sb.ToString();
     }
+
+    /// <summary>Darf das Mitglied Dateien ändern (Modus „ändern“ oder „selbstständig“)?</summary>
+    public static bool CanEdit(TeamMember m) => m.Mode is AgentMode.Edit or AgentMode.Auto;
 
     public static string Author(AgentTeam team, TeamChatMessage m) =>
         m.IsUser ? "Nutzer" : m.IsSystem ? "Copit" : team.Member(m.MemberId)?.Name ?? "Ehemaliges Mitglied";
