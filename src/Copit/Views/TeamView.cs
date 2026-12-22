@@ -26,14 +26,25 @@ public class TeamView : ContentView, IActivatable
     private string? _leadSessionId;
     private bool _visible;
     private IDispatcherTimer? _timer;
+    private string _tab = "chart";
+    // Team-Chat: bleibt beim Neuzeichnen erhalten (Eingabe/Scroll-Position)
+    private string? _chatTeamId;
+    private View? _chatPanel;
+    private readonly VerticalStackLayout _chatList = new() { Spacing = 10, Padding = new Thickness(4, 4, 12, 4) };
+    private readonly ScrollView _chatScroll = new() { HeightRequest = 470 };
+    private readonly Label _typing = new() { FontSize = 11.5, TextColor = Colors.Gray, FontAttributes = FontAttributes.Italic, IsVisible = false };
+    private Entry? _chatInput;
+    private int _chatCount = -1;
 
     public TeamView(TeamService teams, SessionManager mgr, DataService data, NavigationService nav, ToastService toast)
     {
         _teams = teams; _mgr = mgr; _data = data; _nav = nav; _toast = toast;
         BackgroundColor = C("Bg");
         Content = new Grid { Children = { new ScrollView { Content = _root }, _overlay } };
-        mgr.AgentsChanged += () => { if (_visible) Render(); };
-        teams.Changed += () => MainThread.BeginInvokeOnMainThread(() => { if (_visible) Render(); });
+        mgr.AgentsChanged += () => { if (_visible) Refresh(); };
+        teams.Changed += () => MainThread.BeginInvokeOnMainThread(() => { if (_visible) Refresh(); });
+        teams.ChatChanged += id => MainThread.BeginInvokeOnMainThread(() => { if (_visible && _tab == "chat" && id == _chatTeamId) RenderChat(); });
+        _chatScroll.Content = _chatList;
         nav.Navigated += (r, _) => { _visible = r == Routes.Team; if (!_visible) _timer?.Stop(); };
     }
 
@@ -49,7 +60,10 @@ public class TeamView : ContentView, IActivatable
         _timer.Start();
     }
 
-    private void Tick(object? s, EventArgs e) { if (_visible && !_overlay.IsVisible && _mgr.RunningCount > 0) Render(); }
+    private void Tick(object? s, EventArgs e) { if (_visible && !_overlay.IsVisible && _mgr.RunningCount > 0) Refresh(); }
+
+    /// <summary>Im Chat-Tab nur die Nachrichten auffrischen – sonst ginge die Eingabe verloren.</summary>
+    private void Refresh() { if (_tab == "chat" && _chatPanel != null) RenderChat(); else Render(); }
 
     private AgentTeam? Current => _teams.Team(_teamId) ?? _teams.Teams.FirstOrDefault();
 
@@ -86,8 +100,149 @@ public class TeamView : ContentView, IActivatable
                 IconBtn("sliders", () => EditTeam(team), "Team-Einstellungen"),
                 Primary(lead != null ? $"Mit {lead.Name} sprechen" : "Mit dem Leiter sprechen", () => StartTalk(team))), Auto)));
 
+        var unread = _teams.Typing(team.Id).Count > 0 ? " ·  schreibt…" : "";
+        _root.Add(Seg([("chart", "Organigramm & Aufträge"), ("chat", "Team-Chat" + unread)], _tab, k => { _tab = k; Render(); }));
+        if (_tab == "chat")
+        {
+            _root.Add(ChatPanel(team));
+            RenderChat();
+            return;
+        }
         _root.Add(Chart(team, active));
         _root.Add(Conversations(team, leads, active));
+    }
+
+    // ================================================================ Team-Chat
+
+    private View ChatPanel(AgentTeam team)
+    {
+        if (_chatPanel != null && _chatTeamId == team.Id) return _chatPanel;
+        _chatTeamId = team.Id;
+        _chatCount = -1;
+
+        var projects = _data.Projects.Value.Projects.OrderByDescending(p => p.LastOpened).ToList();
+        var project = _teams.ChatProject(team);
+        var head = Row(
+            (Stack(2, Text("Team-Chat", 14, "Text", true),
+                Wrap($"Ideen, Fixes, kurze Fragen. @Name spricht jemanden direkt an, @alle das ganze Team – ohne @ antwortet {team.Lead?.Name ?? "der Leiter"}.", 11.5, "Muted")), Star),
+            (Stack(2, Caption("Code aus Projekt"), projects.Count == 0 ? Text("kein Projekt", 12, "Muted")
+                : Pick(projects.Select(p => p.Name).ToList(), Math.Max(0, projects.FindIndex(p => p.Id == project?.Id)), i =>
+                {
+                    team.ChatProjectId = projects[i].Id;
+                    _teams.Save();
+                }, 200)), Auto),
+            (IconBtn("trash", async () =>
+            {
+                if (await Dialogs.Confirm("Chat leeren?", "Der Verlauf im Team-Chat wird gelöscht. Die Sessions der Mitglieder bleiben.", "Leeren")) _teams.ClearChat(team);
+            }, "Verlauf leeren"), Auto));
+
+        var mentions = HStack(6, Caption("Ansprechen:"));
+        foreach (var m in team.Members)
+            mentions.Add(Chip("@" + m.Name, () => Mention(m.Name)));
+        mentions.Add(Chip("@alle", () => Mention("alle")));
+
+        _chatInput = new Entry
+        {
+            Placeholder = $"Schreib deinem Team… (Enter sendet)", FontSize = 13.5, TextColor = C("Text"), PlaceholderColor = C("Muted"),
+            BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Fill,
+        };
+        _chatInput.Completed += (_, _) => Send(team);
+        var inputBox = new Border
+        {
+            Content = _chatInput, Padding = new Thickness(10, 2), BackgroundColor = C("Card"), Stroke = C("Line"),
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+        };
+        var input = Row((inputBox, Star), (Primary("Senden", () => Send(team)), Auto));
+
+        _typing.TextColor = C("Muted");
+        var panel = Card(Stack(12, head, Line(), _chatScroll, _typing, mentions, input), new Thickness(18, 16));
+        return _chatPanel = panel;
+    }
+
+    private void Mention(string name)
+    {
+        if (_chatInput == null) return;
+        var t = _chatInput.Text ?? "";
+        _chatInput.Text = (t.Length > 0 && !t.EndsWith(' ') ? t + " " : t) + "@" + name + " ";
+        _chatInput.Focus();
+        _chatInput.CursorPosition = _chatInput.Text.Length;
+    }
+
+    private void Send(AgentTeam team)
+    {
+        var text = _chatInput?.Text?.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+        _chatInput!.Text = "";
+        _ = _teams.PostAsync(team, text);
+    }
+
+    private void RenderChat()
+    {
+        var team = _teams.Team(_chatTeamId);
+        if (team == null) return;
+        var chat = _teams.Chat(team.Id).ToList();
+        var typing = _teams.Typing(team.Id).Select(id => team.Member(id)?.Name).Where(n => n != null).ToList();
+        _typing.Text = typing.Count switch { 0 => "", 1 => $"{typing[0]} schreibt…", _ => $"{string.Join(", ", typing)} schreiben…" };
+        _typing.IsVisible = typing.Count > 0;
+        if (chat.Count == _chatCount) return;
+        _chatCount = chat.Count;
+
+        _chatList.Children.Clear();
+        if (chat.Count == 0)
+            _chatList.Add(Wrap($"Noch still hier. Frag zum Beispiel: „@{team.Workers.FirstOrDefault()?.Name ?? "Ben"} was hältst du von …?“ oder „@alle Ideen, wie wir … schneller machen?“", 12.5, "Muted"));
+        DateTime? lastDay = null;
+        foreach (var m in chat.TakeLast(150))
+        {
+            if (lastDay != m.Time.Date)
+            {
+                lastDay = m.Time.Date;
+                _chatList.Add(new Label { Text = m.Time.Date == DateTime.Today ? "Heute" : m.Time.ToString("dddd, dd.MM."), FontSize = 11, TextColor = C("Muted"), HorizontalOptions = LayoutOptions.Center });
+            }
+            _chatList.Add(Bubble(team, m));
+        }
+        Dispatcher.Dispatch(async () =>
+        {
+            await Task.Delay(50);
+            if (_chatList.Children.LastOrDefault() is Element last) await _chatScroll.ScrollToAsync(last, ScrollToPosition.End, false);
+        });
+    }
+
+    private View Bubble(AgentTeam team, TeamChatMessage m)
+    {
+        if (m.IsSystem)
+            return new Label { Text = m.Text, FontSize = 11.5, TextColor = C("Muted"), HorizontalOptions = LayoutOptions.Center, HorizontalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap };
+        var text = new Label { Text = m.Text, FontSize = 13, TextColor = C("Text"), LineBreakMode = LineBreakMode.WordWrap };
+        if (m.IsUser)
+        {
+            var b = new Border
+            {
+                Content = Stack(3, text, new Label { Text = m.Time.ToString("HH:mm"), FontSize = 10, TextColor = C("Muted"), HorizontalOptions = LayoutOptions.End }),
+                Padding = new Thickness(12, 8), BackgroundColor = C("AccentSoft"), StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(12, 12, 12, 2) },
+                HorizontalOptions = LayoutOptions.End, MaximumWidthRequest = 640, Margin = new Thickness(80, 0, 0, 0),
+            };
+            return b;
+        }
+        var member = team.Member(m.MemberId);
+        var color = member != null ? AvatarColor(member) : C("Muted");
+        var avatar = new Border
+        {
+            WidthRequest = 30, HeightRequest = 30, BackgroundColor = color, StrokeThickness = 0, VerticalOptions = LayoutOptions.Start,
+            StrokeShape = new RoundRectangle { CornerRadius = 15 },
+            Content = new Label { Text = member?.Initials ?? "?", TextColor = Colors.White, FontSize = 11.5, FontAttributes = FontAttributes.Bold, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center },
+        };
+        var name = new Label { Text = member?.Name ?? "Ehemaliges Mitglied", FontSize = 12.5, FontAttributes = FontAttributes.Bold, TextColor = color };
+        var meta = Text($"{(member == team.Lead ? "Leitung" : member?.Role ?? "")} · {m.Time:HH:mm}", 10.5, "Muted");
+        View header = HStack(8, name, meta);
+        if (member != null && _teams.ChatProject(team) is { } project && _teams.ChatHost(team, member, project) is { } h)
+            header = OnTap(Hover(header), () => _nav.Go(Routes.Session, h));
+        var bubble = new Border
+        {
+            Content = Stack(3, header, text), Padding = new Thickness(12, 8), BackgroundColor = C("Card"), Stroke = C("LineSoft"),
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(12, 12, 2, 12) }, MaximumWidthRequest = 680,
+            HorizontalOptions = LayoutOptions.Start,
+        };
+        return Row((avatar, Px(40)), (bubble, Star));
     }
 
     // ================================================================ Organigramm
@@ -448,5 +603,5 @@ public class TeamView : ContentView, IActivatable
         _overlay.IsVisible = true;
     }
 
-    private void Close() => _overlay.IsVisible = false;
+    private void Close() { _overlay.IsVisible = false; _chatPanel = null; }
 }

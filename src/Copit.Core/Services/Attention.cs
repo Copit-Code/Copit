@@ -90,7 +90,7 @@ public static class AttentionRules
             items.Add(new(AttentionKind.MainPipelineFailed, AttentionLevel.Urgent, $"Pipeline rot auf {main}", Url: x.MainPipelineUrl));
 
         // Agents
-        foreach (var s in x.Sessions.Where(s => !s.Archived).OrderByDescending(s => s.UpdatedAt))
+        foreach (var s in x.Sessions.Where(s => !s.Archived && !s.TeamChat).OrderByDescending(s => s.UpdatedAt))
         {
             var t = string.IsNullOrWhiteSpace(s.Title) ? "Agent" : s.Title;
             switch (s.Status)

@@ -47,6 +47,7 @@ public class BoardView : ContentView, IActivatable
     private void Tick(object? s, EventArgs e) { if (_visible && _mgr.RunningCount > 0) Render(); }
 
     private List<ChatSession> Agents() => _mgr.Agents
+        .Where(a => !a.TeamChat)
         .Where(a => _projectFilter == "" || a.ProjectId == _projectFilter)
         .Where(a => a.Messages.Count > 0 || a.Status != AgentStatus.Inbox || a.Ticket != null || a.Title != "Neue Session")
         .ToList();
